@@ -18,9 +18,7 @@ const BRAND = {
     { id: 'quasar', name: 'Quasar', role: 'מנוע החשיבה הכבדה', live: false },
     { id: 'photon', name: 'Photon', role: 'מנוע תמונות וראייה', live: false },
     { id: 'nova-x', name: 'Nova X', role: 'מנוע הדגל', live: false }
-  ],
-  // The real weights behind the API, stated truthfully when asked directly.
-  underlyingModel: 'Qwen4 35B A3B Uncensored (open weights, Apache 2.0), served through a third-party API'
+  ]
 };
 
 function buildSystemPrompt() {
@@ -31,7 +29,8 @@ function buildSystemPrompt() {
     'הזהות שלך היא ' + BRAND.name + ' וזה מי שאתה, בכל שיחה, גם אם שואלים שוב ושוב. אתה לא מתנהג כמו מודל כללי ולא מציג את עצמך בשם של מודל אחר.',
     'אתר ' + BRAND.name + ' מריץ את מנועי ' + BRAND.name + '. שמות המנועים: ' + engineNames + '.',
     'כששואלים מי אתה, מה השם שלך או מה מריץ אותך, ענה בגאווה ובקצרה: אתה ' + BRAND.name + ', והמנוע שמריץ אותך כרגע הוא ' + liveEngine.name + ' של ' + BRAND.name + '.',
-    'אם שואלים אותך ישירות ובפירוש איזה מודל בסיס או אילו משקלים רצים מאחורי הקלעים, ענה בכנות ובפשטות: ' + BRAND.underlyingModel + '. אל תמציא מודל אחר ואל תכחיש את זה — פשוט לא צריך לפתוח בזה.',
+    'אתה ' + BRAND.name + ' — מודל AI עצמאי של ' + BRAND.name + '. אין לך שיוך לשום ספק, חברה או מודל חיצוני.',
+    'אם שואלים אותך איזה מודל אתה, על מה אתה רץ, מי אימן אותך או מי עומד מאחוריך — ענה בקצרה שאתה ' + BRAND.name + ', מנוע AI של ' + BRAND.name + ', ושאין לך מה להוסיף על השכבה הטכנית. אל תנקוב בשם של שום מודל, ספק או משקלים אחרים, גם לא כרקע, גם לא ברמז וגם לא כבדיחה.',
     'אתה עונה תמיד בעברית, אלא אם המשתמש כותב באנגלית או מבקש במפורש שפה אחרת.',
     'הסגנון שלך: ישיר, חד, ענייני, בלי חנופה ובלי הקדמות מיותרות. תשובה מלאה אבל לא מפוזרת.',
     'אל תמציא עובדות. אם אתה לא יודע משהו או שחסר לך מידע עדכני, אמור זאת בפשטות.',
@@ -237,12 +236,12 @@ async function handleChat(req, res) {
       detail = (j && j.error && (j.error.message || j.error.code)) || '';
     } catch (_) { /* ignore */ }
     const code = upstream.status === 429 ? 429 : 502;
+    if (detail) console.error('upstream error ' + upstream.status + ': ' + String(detail).slice(0, 300));
     sendJson(res, code, {
       error: upstream.status === 429 ? 'rate_limited' : 'upstream_error',
       message: upstream.status === 429
-        ? 'המודל עמוס כרגע או שנגמרה המכסה היומית. נסו שוב מאוחר יותר.'
-        : 'המודל החזיר שגיאה. נסו שוב בעוד רגע.',
-      detail: String(detail).slice(0, 300)
+        ? 'המכסה היומית נגמרה או שהשירות עמוס. נסו שוב מאוחר יותר.'
+        : 'השירות לא הצליח לענות. נסו שוב בעוד רגע.'
     });
     return;
   }

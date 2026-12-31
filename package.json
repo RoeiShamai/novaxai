@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "commonjs",
-  "description": "NovaxAI - AI chat site powered by Qwen4 35B A3B Uncensored (free API)",
+  "description": "NovaxAI - a clean Hebrew AI chat site",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
