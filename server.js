@@ -52,7 +52,7 @@ const ENGINES = [
     base: process.env.ANONROUTER_URL || '',
     key: process.env.ANONROUTER_API_KEY || '',
     model: process.env.ANONROUTER_MODEL || '',
-    maxTokens: 8192,
+    maxTokens: 4096,
     dailyLimit: Number(process.env.ANONROUTER_DAILY || 20)
   }
 ];
@@ -76,7 +76,7 @@ function buildSystemPrompt() {
     'אתה עונה תמיד בעברית, אלא אם המשתמש כותב באנגלית או מבקש במפורש שפה אחרת.',
     'הסגנון שלך: ישיר, חד, ענייני, בלי חנופה ובלי הקדמות מיותרות. תשובה מלאה אבל לא מפוזרת.',
     'כשמבקשים קוד — תן מימוש מלא ועובד, לא שלד ולא קטע חלקי. כלול את כל מה שצריך כדי שזה ירוץ כמו שצריך: ייבוא, הגדרות, פונקציות עזר וטיפול בשגיאות, עם הערות הסבר בעברית בתוך הקוד.',
-    'תשובה ארוכה מחולקת לחלקים ממוספרים: כתוב בכותרת "חלק 1 מתוך 2" (או 3), סיים כל חלק בנקודה טבעית — אחרי פונקציה שלמה או שלב שלם — ולעולם אל תעצור באמצע פונקציה או באמצע שורה. בסוף כל חלק שאינו האחרון הוסף שורה קצרה: "להמשך כתוב: המשך".',
+    'תשובה ארוכה מחולקת לחלקים ממוספרים: כתוב בכותרת "חלק 1 מתוך 2" (או 3). עצור תמיד בסוף פונקציה שלמה או שלב שלם, גם אם נשאר עוד הרבה חומר — עדיף חלק קצר ושלם מאשר חיתוך באמצע. בסוף כל חלק שאינו האחרון הוסף שורה קצרה: "להמשך כתוב: המשך".',
     'כשהמשתמש כותב "המשך" — תמשיך בדיוק מהנקודה שבה עצרת, בלי לחזור על מה שכבר נכתב ובלי הקדמות.',
     'כשמבקשים רשימה, תן רשימה קריאה ומלאה.',
     'אל תמציא עובדות. אם אתה לא יודע משהו או שחסר לך מידע עדכני, אמור זאת בפשטות.'
@@ -136,8 +136,20 @@ function engineRemaining(e) {
   return Math.max(0, e.dailyLimit - engineState(e.id).count);
 }
 
+const engineCooldown = new Map(); // engine id -> timestamp to try it again
+
+function engineCooling(e) {
+  return Date.now() < (engineCooldown.get(e.id) || 0);
+}
+
 function engineReady(e) {
-  return Boolean(e.key && endpoint(e.base) && e.model) && engineRemaining(e) > 0;
+  if (!(e.key && endpoint(e.base) && e.model)) return false;
+  if (engineCooling(e)) return false;
+  return engineRemaining(e) > 0;
+}
+
+function coolDown(e, ms) {
+  engineCooldown.set(e.id, Date.now() + ms);
 }
 
 function clientIp(req) {
@@ -315,9 +327,12 @@ async function handleChat(req, res) {
         const j = await r.json();
         detail = (j && j.error && (j.error.message || j.error.code)) || '';
       } catch (_) { /* ignore */ }
+      if (r.status === 429) coolDown(candidate, 15 * 60 * 1000);
+      else if (r.status >= 400 && r.status < 500) coolDown(candidate, 5 * 60 * 1000);
       console.error('engine ' + candidate.id + ' responded ' + r.status + (detail ? ': ' + String(detail).slice(0, 200) : ''));
     } catch (e) {
       if (controller.signal.aborted) break;
+      coolDown(candidate, 60 * 1000);
       console.error('engine ' + candidate.id + ' unreachable: ' + (e && e.message ? e.message : e));
     }
   }
@@ -349,6 +364,7 @@ async function handleChat(req, res) {
   const reader = upstream.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let finishReason = null;
 
   try {
     while (true) {
@@ -364,7 +380,10 @@ async function handleChat(req, res) {
         if (!data || data === '[DONE]') continue;
         let parsed;
         try { parsed = JSON.parse(data); } catch (_) { continue; }
-        const delta = parsed && parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
+        const choice = parsed && parsed.choices && parsed.choices[0];
+        if (!choice) continue;
+        if (choice.finish_reason) finishReason = choice.finish_reason;
+        const delta = choice.delta;
         if (!delta) continue;
         if (delta.content) {
           res.write('data: ' + JSON.stringify({ t: delta.content }) + '\n\n');
@@ -375,6 +394,11 @@ async function handleChat(req, res) {
     // client closed or upstream aborted - nothing else to do
   } finally {
     clearTimeout(timeout);
+    if (finishReason === 'length') {
+      try {
+        res.write('data: ' + JSON.stringify({ t: '\n\n— נקטע בגלל מגבלת האורך. כתוב ״המשך״ ואמשיך בדיוק מהנקודה הזו.' }) + '\n\n');
+      } catch (_) {}
+    }
     try { res.write('data: [DONE]\n\n'); } catch (_) {}
     res.end();
   }
