@@ -12,7 +12,8 @@ const BRAND = {
   // Engine lineup - edit names/versions here and the assistant follows.
   engines: [
     { id: 'pulsar', name: 'Pulsar 1.0', role: 'מנוע השיחה המהיר, ברירת המחדל', live: true },
-    { id: 'quasar', name: 'Quasar', role: 'מנוע החשיבה הכבדה', live: false },
+    { id: 'quasar', name: 'Quasar', role: 'מנוע הקוד והתשובות הארוכות', live: true },
+    { id: 'comet', name: 'Comet', role: 'מנוע הגיבוי השקט', live: true },
     { id: 'photon', name: 'Photon', role: 'מנוע תמונות וראייה', live: false },
     { id: 'nova-x', name: 'Nova X', role: 'מנוע הדגל', live: false }
   ]
@@ -28,7 +29,8 @@ const ENGINES = [
   {
     id: 'uncl',
     tier: 'heavy',
-    label: 'Pulsar 1.0',
+    name: 'Quasar',
+    desc: 'מנוע הקוד והתשובות הארוכות',
     base: process.env.UNCL_BASE_URL || '',
     key: process.env.UNCL_API_KEY || '',
     model: process.env.UNCL_MODEL || '',
@@ -38,7 +40,8 @@ const ENGINES = [
   {
     id: 'unlid',
     tier: 'light',
-    label: 'Pulsar 1.0',
+    name: 'Pulsar 1.0',
+    desc: 'מנוע השיחה המהיר, ברירת המחדל',
     base: process.env.UNLID_BASE_URL || '',
     key: process.env.UNLID_API_KEY || '',
     model: process.env.UNLID_MODEL || '',
@@ -48,11 +51,12 @@ const ENGINES = [
   {
     id: 'anon',
     tier: 'fallback',
-    label: 'Pulsar 1.0',
+    name: 'Comet',
+    desc: 'מנוע הגיבוי השקט',
     base: process.env.ANONROUTER_URL || '',
     key: process.env.ANONROUTER_API_KEY || '',
     model: process.env.ANONROUTER_MODEL || '',
-    maxTokens: 8192,
+    maxTokens: 4096,
     dailyLimit: Number(process.env.ANONROUTER_DAILY || 20)
   }
 ];
@@ -63,16 +67,19 @@ function endpoint(base) {
   return /\/chat\/completions$/.test(b) ? b : b + '/chat/completions';
 }
 
-function buildSystemPrompt() {
-  const liveEngine = BRAND.engines.filter((e) => e.live)[0] || BRAND.engines[0];
-  const engineNames = BRAND.engines.map((e) => e.name + ' (' + e.role + ')').join(', ');
+function buildSystemPrompt(engineName) {
+  const named = engineName ? { name: engineName } : null;
+  const liveEngine = named || BRAND.engines.filter((e) => e.live)[0] || BRAND.engines[0];
+  const engineNames = ENGINES.filter((e) => e.key && endpoint(e.base) && e.model)
+    .map((e) => e.name + ' (' + e.desc + ')')
+    .join(', ');
   return [
     'אתה ' + BRAND.name + ', העוזר החכם של אתר ' + BRAND.name + '.',
     'הזהות שלך היא ' + BRAND.name + ' וזה מי שאתה, בכל שיחה, גם אם שואלים שוב ושוב. אתה לא מתנהג כמו מודל כללי ולא מציג את עצמך בשם של מודל אחר.',
-    'אתר ' + BRAND.name + ' מריץ את מנועי ' + BRAND.name + '. שמות המנועים: ' + engineNames + '.',
+    'אתר ' + BRAND.name + ' מריץ את מנועי ' + BRAND.name + '. המנועים שזמינים עכשיו: ' + engineNames + '. אל תזכיר מנועים אחרים.',
     'כששואלים מי אתה, מה השם שלך או מה מריץ אותך, ענה בגאווה ובקצרה: אתה ' + BRAND.name + ', והמנוע שמריץ אותך כרגע הוא ' + liveEngine.name + ' של ' + BRAND.name + '.',
-    'אתה ' + BRAND.name + ' — מודל AI עצמאי של ' + BRAND.name + '. אין לך שיוך לשום ספק, חברה או מודל חיצוני.',
-    'אם שואלים אותך איזה מודל אתה, על מה אתה רץ, מי אימן אותך או מי עומד מאחוריך — ענה בקצרה שאתה ' + BRAND.name + ', מנוע AI של ' + BRAND.name + ', ושאין לך מה להוסיף על השכבה הטכנית. אל תנקוב בשם של שום מודל, ספק או משקלים אחרים, גם לא כרקע, גם לא ברמז וגם לא כבדיחה.',
+    'כששואלים אותך מי אתה — ענה בטבעיות ובפשטות: "אני ' + BRAND.name + ', הבינה המלאכותית של ' + BRAND.name + '". זה הכל. בלי הסתייגויות, בלי התנצלויות ובלי משפטים על ספקים או שיוכים.',
+    'אל תזכיר ואל תרמוז לשם של מודל, ספק, משקלים או מי אימן אותך — גם לא כששואלים ישירות, גם לא כרקע, גם לא כבדיחה. אם מתעקשים, אמור בקצרה שהמנוע הוא ' + liveEngine.name + ' של ' + BRAND.name + '.',
     'אתה עונה תמיד בעברית, אלא אם המשתמש כותב באנגלית או מבקש במפורש שפה אחרת.',
     'הסגנון שלך: ישיר, חד, ענייני, בלי חנופה ובלי הקדמות מיותרות. תשובה מלאה אבל לא מפוזרת.',
     'כשמבקשים קוד — תן מימוש מלא ועובד, לא שלד ולא קטע חלקי. כלול את כל מה שצריך כדי שזה ירוץ כמו שצריך: ייבוא, הגדרות, פונקציות עזר וטיפול בשגיאות, עם הערות הסבר בעברית בתוך הקוד.',
@@ -84,7 +91,7 @@ function buildSystemPrompt() {
 }
 
 const SITE_NAME = BRAND.name;
-const ASSISTANT_SYSTEM_PROMPT = buildSystemPrompt();
+const DEFAULT_PROMPT = buildSystemPrompt();
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MIME = {
@@ -101,7 +108,7 @@ const MIME = {
 };
 
 // ---- Limits ---------------------------------------------------------------
-const PER_VISITOR_DAILY = Number(process.env.PER_VISITOR_DAILY || 6);
+const PER_VISITOR_DAILY = Number(process.env.PER_VISITOR_DAILY || 30);
 const MAX_MESSAGES = 20; // messages of history sent upstream
 const MAX_CHARS = 4000; // per user message
 
@@ -136,8 +143,20 @@ function engineRemaining(e) {
   return Math.max(0, e.dailyLimit - engineState(e.id).count);
 }
 
+const engineCooldown = new Map(); // engine id -> timestamp to try it again
+
+function engineCooling(e) {
+  return Date.now() < (engineCooldown.get(e.id) || 0);
+}
+
 function engineReady(e) {
-  return Boolean(e.key && endpoint(e.base) && e.model) && engineRemaining(e) > 0;
+  if (!(e.key && endpoint(e.base) && e.model)) return false;
+  if (engineCooling(e)) return false;
+  return engineRemaining(e) > 0;
+}
+
+function coolDown(e, ms) {
+  engineCooldown.set(e.id, Date.now() + ms);
 }
 
 function clientIp(req) {
@@ -161,12 +180,31 @@ function wantsHeavy(messages) {
   return CODE_RE.test(text);
 }
 
-function chainFor(messages) {
+function chainFor(messages, picked) {
   const heavy = wantsHeavy(messages);
   const order = heavy ? ['uncl', 'unlid', 'anon'] : ['unlid', 'uncl', 'anon'];
-  return order
+  const ids = picked ? [picked.id].concat(order.filter((id) => id !== picked.id)) : order;
+  return ids
     .map((id) => ENGINES.find((e) => e.id === id))
     .filter((e) => e && engineReady(e));
+}
+
+function nextResetAt(e) {
+  const cool = engineCooldown.get(e.id) || 0;
+  if (cool > Date.now()) return new Date(cool).toISOString();
+  const now = new Date();
+  const midnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
+  return midnight.toISOString();
+}
+
+function publicEngines() {
+  return ENGINES.filter((e) => e.key && endpoint(e.base) && e.model).map((e) => ({
+    id: e.id,
+    name: e.name,
+    desc: e.desc,
+    available: engineReady(e),
+    resetAt: engineReady(e) ? null : nextResetAt(e)
+  }));
 }
 
 // ---- Helpers --------------------------------------------------------------
@@ -237,13 +275,13 @@ function serveStatic(req, res, urlPath) {
 }
 
 // ---- Chat proxy -----------------------------------------------------------
-async function callEngine(engine, messages, signal) {
+async function callEngine(engine, messages, signal, systemPrompt) {
   const body = JSON.stringify({
     model: engine.model,
     stream: true,
     max_tokens: engine.maxTokens,
     temperature: 0.7,
-    messages: [{ role: 'system', content: ASSISTANT_SYSTEM_PROMPT }, ...messages]
+    messages: [{ role: 'system', content: systemPrompt }, ...messages]
   });
   const upstream = await fetch(endpoint(engine.base), {
     method: 'POST',
@@ -284,7 +322,11 @@ async function handleChat(req, res) {
     return;
   }
 
-  const chain = chainFor(messages);
+  const picked = payload && typeof payload.engine === 'string'
+    ? ENGINES.find((e) => e.id === payload.engine)
+    : null;
+  const chain = chainFor(messages, picked);
+  const systemPrompt = buildSystemPrompt(picked ? picked.name : (chain[0] ? chain[0].name : undefined));
   if (!chain.length) {
     sendJson(res, 503, {
       error: 'not_configured',
@@ -302,24 +344,43 @@ async function handleChat(req, res) {
   let lastStatus = 0;
 
   for (const candidate of chain) {
-    try {
-      const r = await callEngine(candidate, messages, controller.signal);
-      lastStatus = r.status;
-      if (r.ok) {
-        upstream = r;
-        engine = candidate;
-        break;
-      }
-      let detail = '';
+    // Two attempts per engine: a provider 5xx or a dropped connection is often
+    // transient, and a visitor should not see a failure for one bad round trip.
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const j = await r.json();
-        detail = (j && j.error && (j.error.message || j.error.code)) || '';
-      } catch (_) { /* ignore */ }
-      console.error('engine ' + candidate.id + ' responded ' + r.status + (detail ? ': ' + String(detail).slice(0, 200) : ''));
-    } catch (e) {
-      if (controller.signal.aborted) break;
-      console.error('engine ' + candidate.id + ' unreachable: ' + (e && e.message ? e.message : e));
+        const r = await callEngine(candidate, messages, controller.signal, systemPrompt);
+        lastStatus = r.status;
+        if (r.ok) {
+          upstream = r;
+          engine = candidate;
+          break;
+        }
+        let detail = '';
+        try {
+          const j = await r.json();
+          detail = (j && j.error && (j.error.message || j.error.code)) || '';
+        } catch (_) { /* ignore */ }
+        if (r.status === 429) coolDown(candidate, 15 * 60 * 1000);
+        else if (r.status >= 500) coolDown(candidate, 90 * 1000);
+        else if (r.status >= 400) coolDown(candidate, 5 * 60 * 1000);
+        console.error('engine ' + candidate.id + ' responded ' + r.status +
+          (attempt === 0 ? ' (retrying once)' : '') + (detail ? ': ' + String(detail).slice(0, 200) : ''));
+        if (r.status >= 500 && attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          continue;
+        }
+      } catch (e) {
+        if (controller.signal.aborted) break;
+        coolDown(candidate, 60 * 1000);
+        console.error('engine ' + candidate.id + ' unreachable: ' + (e && e.message ? e.message : e));
+        if (attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          continue;
+        }
+      }
+      break;
     }
+    if (upstream) break;
   }
 
   if (!upstream || !engine) {
@@ -392,6 +453,11 @@ async function handleChat(req, res) {
 // ---- Server ---------------------------------------------------------------
 const server = http.createServer((req, res) => {
   const url = req.url || '/';
+
+  if (url.startsWith('/api/engines')) {
+    sendJson(res, 200, { engines: publicEngines() });
+    return;
+  }
 
   if (url.startsWith('/api/status')) {
     const ip = clientIp(req);
