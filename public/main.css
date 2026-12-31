@@ -51,9 +51,11 @@ html[data-theme="light"] .grain { opacity: .05; background-image: radial-gradien
 
 /* ---------- shell ---------- */
 .app {
-  position: relative; z-index: 1;
+  position: fixed; z-index: 1;
+  inset-inline: 0; top: var(--vvt, 0px);
   display: flex; flex-direction: column;
-  height: 100vh; height: 100dvh;
+  height: var(--vvh, 100dvh);
+  transition: top .12s ease, height .12s ease;
 }
 
 .topbar {
