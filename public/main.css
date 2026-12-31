@@ -205,6 +205,7 @@ html[data-theme="light"] .msg.error .bubble { color: #b42318; }
 .send:hover { transform: translateY(-1px); }
 .send:disabled { opacity: .3; cursor: default; transform: none; }
 .stop { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--line); }
+.stop[hidden] { display: none; }
 .stop:hover { transform: translateY(-1px); }
 
 .under {
