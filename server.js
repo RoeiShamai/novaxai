@@ -314,27 +314,43 @@ async function handleChat(req, res) {
   let lastStatus = 0;
 
   for (const candidate of chain) {
-    try {
-      const r = await callEngine(candidate, messages, controller.signal);
-      lastStatus = r.status;
-      if (r.ok) {
-        upstream = r;
-        engine = candidate;
-        break;
-      }
-      let detail = '';
+    // Two attempts per engine: a provider 5xx or a dropped connection is often
+    // transient, and a visitor should not see a failure for one bad round trip.
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const j = await r.json();
-        detail = (j && j.error && (j.error.message || j.error.code)) || '';
-      } catch (_) { /* ignore */ }
-      if (r.status === 429) coolDown(candidate, 15 * 60 * 1000);
-      else if (r.status >= 400 && r.status < 500) coolDown(candidate, 5 * 60 * 1000);
-      console.error('engine ' + candidate.id + ' responded ' + r.status + (detail ? ': ' + String(detail).slice(0, 200) : ''));
-    } catch (e) {
-      if (controller.signal.aborted) break;
-      coolDown(candidate, 60 * 1000);
-      console.error('engine ' + candidate.id + ' unreachable: ' + (e && e.message ? e.message : e));
+        const r = await callEngine(candidate, messages, controller.signal);
+        lastStatus = r.status;
+        if (r.ok) {
+          upstream = r;
+          engine = candidate;
+          break;
+        }
+        let detail = '';
+        try {
+          const j = await r.json();
+          detail = (j && j.error && (j.error.message || j.error.code)) || '';
+        } catch (_) { /* ignore */ }
+        if (r.status === 429) coolDown(candidate, 15 * 60 * 1000);
+        else if (r.status >= 500) coolDown(candidate, 90 * 1000);
+        else if (r.status >= 400) coolDown(candidate, 5 * 60 * 1000);
+        console.error('engine ' + candidate.id + ' responded ' + r.status +
+          (attempt === 0 ? ' (retrying once)' : '') + (detail ? ': ' + String(detail).slice(0, 200) : ''));
+        if (r.status >= 500 && attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          continue;
+        }
+      } catch (e) {
+        if (controller.signal.aborted) break;
+        coolDown(candidate, 60 * 1000);
+        console.error('engine ' + candidate.id + ' unreachable: ' + (e && e.message ? e.message : e));
+        if (attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          continue;
+        }
+      }
+      break;
     }
+    if (upstream) break;
   }
 
   if (!upstream || !engine) {
