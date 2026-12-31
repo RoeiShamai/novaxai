@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>NovaxAI — צ׳אט עם מודל פתוח</title>
+<meta name="description" content="NovaxAI — ממשק צ׳אט נקי בעברית, עם מודל שפה פתוח (Qwen4 35B A3B Uncensored) דרך API." />
+<meta name="theme-color" content="#08080A" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/main.css" />
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="app">
+  <header class="topbar" id="topbar">
+    <button class="icon-btn" id="menuBtn" type="button" aria-label="פתיחת התפריט" aria-expanded="false" aria-controls="drawer">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
+    </button>
+    <div class="topbar-title">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></g></svg>
+      </span>
+      <span class="brand-name">Novax<span class="ai">AI</span></span>
+    </div>
+    <button class="icon-btn js-theme" type="button" aria-label="מצב בהיר / כהה" title="מצב בהיר / כהה">
+      <svg class="ico-sun" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
+      <svg class="ico-moon" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="none"/></svg>
+    </button>
+  </header>
+
+  <main class="thread" id="thread">
+    <div class="thread-inner">
+      <div class="empty" id="empty">
+        <span class="empty-mark" aria-hidden="true">
+          <svg viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></g></svg>
+        </span>
+        <h1>מה בא לך לשאול?</h1>
+        <p>אני NovaxAI. אפשר לבקש קוד, ניסוח, רעיון או הסבר — ואני עונה בעברית.</p>
+        <div class="chips">
+          <button type="button" data-prompt="תסביר לי בפשטות איך עובד מודל שפה.">איך עובד מודל שפה?</button>
+          <button type="button" data-prompt="תכתוב פונקציה ב-JavaScript שממיינת מערך אובייקטים לפי שדה, עם הסבר קצר.">קוד עם הסבר</button>
+          <button type="button" data-prompt="תן לי חמישה רעיונות לשם מותג לסטודיו לעיצוב, עם נימוק קצר לכל אחד.">רעיונות לשם מותג</button>
+          <button type="button" data-prompt="מה ההבדל בין מודל שרץ מקומית לבין מודל דרך API?">מקומי מול API</button>
+        </div>
+      </div>
+      <div class="messages" id="messages" aria-live="polite"></div>
+    </div>
+  </main>
+
+  <div class="dock">
+    <div class="dock-inner">
+      <form class="composer" id="composer" autocomplete="off">
+        <textarea id="input" rows="1" placeholder="שאל את NovaxAI" aria-label="הודעת צ׳אט"></textarea>
+        <button type="submit" class="send" id="sendBtn" aria-label="שליחה">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5M12 5l-6 6M12 5l6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        </button>
+        <button type="button" class="stop" id="stopBtn" aria-label="עצירה" hidden>
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>
+        </button>
+      </form>
+      <div class="under">
+        <span id="quotaPill">— הודעות היום</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span>NovaxAI עלול לטעות — שווה לבדוק דברים חשובים.</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="שיחות">
+  <div class="drawer-head">
+    <button class="new-chat" id="newChatBtn" type="button">
+      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
+      שיחה חדשה
+    </button>
+    <button class="icon-btn" id="closeDrawer" type="button" aria-label="סגירת התפריט">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
+    </button>
+  </div>
+  <div class="drawer-label">שיחות אחרונות</div>
+  <div class="chat-list" id="chatList"></div>
+  <div class="drawer-foot">
+    <button class="ghost-row js-theme" type="button">מצב בהיר / כהה</button>
+    <p>השיחות נשמרות בדפדפן הזה בלבד. אין שמירה בשרת.</p>
+  </div>
+</aside>
+<div class="scrim" id="scrim" hidden></div>
+
+<script src="/main.js"></script>
+</body>
+</html>
