@@ -430,7 +430,14 @@
       .then(function (r) { return r.json(); })
       .then(function (d) {
         ENGINES = Array.isArray(d && d.engines) ? d.engines : [];
-        if (picked && !engineLabel(picked)) picked = null;
+        if (picked) {
+          var known = false;
+          for (var k = 0; k < ENGINES.length; k++) if (ENGINES[k].id === picked) known = true;
+          if (!known) {
+            picked = null;
+            try { localStorage.removeItem(ENGINE_KEY); } catch (e) {}
+          }
+        }
         renderEngines();
       })
       .catch(function () {});
