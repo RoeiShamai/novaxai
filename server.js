@@ -27,7 +27,7 @@ const BRAND = {
 //   fallback - used when the others are exhausted or fail
 const ENGINES = [
   {
-    id: 'uncl',
+    id: 'quasar',
     tier: 'heavy',
     name: 'Quasar',
     desc: 'מנוע הקוד והתשובות הארוכות',
@@ -38,7 +38,7 @@ const ENGINES = [
     dailyLimit: Number(process.env.UNCL_DAILY || 150)
   },
   {
-    id: 'unlid',
+    id: 'pulsar',
     tier: 'light',
     name: 'Pulsar 1.0',
     desc: 'מנוע השיחה המהיר, ברירת המחדל',
@@ -49,7 +49,7 @@ const ENGINES = [
     dailyLimit: Number(process.env.UNLID_DAILY || 15)
   },
   {
-    id: 'anon',
+    id: 'comet',
     tier: 'fallback',
     name: 'Comet',
     desc: 'מנוע הגיבוי השקט',
@@ -182,7 +182,7 @@ function wantsHeavy(messages) {
 
 function chainFor(messages, picked) {
   const heavy = wantsHeavy(messages);
-  const order = heavy ? ['uncl', 'unlid', 'anon'] : ['unlid', 'uncl', 'anon'];
+  const order = heavy ? ['quasar', 'pulsar', 'comet'] : ['pulsar', 'quasar', 'comet'];
   const ids = picked ? [picked.id].concat(order.filter((id) => id !== picked.id)) : order;
   return ids
     .map((id) => ENGINES.find((e) => e.id === id))
