@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>NovaxAI — שיחה עם מודל פתוח</title>
+<meta name="description" content="NovaxAI — אתר צ'אט AI בעיצוב נקי, שמדבר איתכם בעברית ומריץ מאחוריו מודל פתוח (Qwen4 35B A3B Uncensored) דרך API." />
+<meta name="theme-color" content="#0A0A0A" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="nav">
+  <a class="brand" href="/" aria-label="NovaxAI">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></g></svg>
+    </span>
+    <span class="brand-name">Novax<span class="ai">AI</span></span>
+  </a>
+  <nav class="nav-links" aria-label="ניווט ראשי">
+    <a href="#chat">שיחה</a>
+    <a href="#features">מה יש כאן</a>
+    <a href="#how">איך זה עובד</a>
+  </nav>
+  <div class="nav-actions">
+    <button id="themeToggle" class="icon-btn" type="button" aria-label="מצב בהיר / כהה" title="מצב בהיר / כהה">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
+    </button>
+    <a class="btn btn-ghost" href="#chat">התחל שיחה</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-badge"><span class="dot"></span> מודל פתוח · API חינמי · עברית קודם</div>
+    <h1 class="hero-title">לדבר עם מודל <span class="mark">פתוח</span><br/>בלי רעש מסביב.</h1>
+    <p class="hero-sub">NovaxAI הוא ממשק נקי לשיחה עם מודל שפה פתוח. שואלים, מקבלים תשובה, ממשיכים. בלי חשבונות, בלי קישוטים, בלי להתחיל מהתחלה בכל פעם.</p>
+    <div class="hero-cta">
+      <a class="btn btn-solid" href="#chat">נסה עכשיו</a>
+      <a class="btn btn-ghost" href="#how">איך זה עובד</a>
+    </div>
+  </section>
+
+  <section class="chat-wrap" id="chat">
+    <div class="chat" role="region" aria-label="צ'אט עם NovaxAI">
+      <div class="chat-head">
+        <div class="chat-id">
+          <span class="brand-mark small" aria-hidden="true">
+            <svg viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></g></svg>
+          </span>
+          <div>
+            <div class="chat-name">NovaxAI</div>
+            <div class="chat-status" id="chatStatus"><span class="live"></span> מחובר למודל</div>
+          </div>
+        </div>
+        <div class="chat-tools">
+          <span class="pill" id="quotaPill" title="הודעות שנותרו היום">— הודעות היום</span>
+          <button class="icon-btn" id="clearBtn" type="button" title="שיחה חדשה" aria-label="שיחה חדשה">
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="messages" id="messages" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <h2>מה בא לך לשאול?</h2>
+          <p>כתוב הודעה למטה, או בחר התחלה:</p>
+          <div class="suggestions">
+            <button type="button" data-prompt="תסביר לי בפשטות איך עובד מודל שפה.">איך עובד מודל שפה?</button>
+            <button type="button" data-prompt="תכתוב לי פונקציה ב-JavaScript שממיינת מערך אובייקטים לפי שדה, עם הסבר קצר.">קוד עם הסבר</button>
+            <button type="button" data-prompt="תן לי רעיונות לשם מותג לסטודיו לעיצוב, עם נימוק קצר לכל אחד.">רעיונות לשם מותג</button>
+            <button type="button" data-prompt="מה ההבדל בין מודל שרץ מקומית למודל דרך API?">מקומי מול API</button>
+          </div>
+        </div>
+      </div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <textarea id="input" rows="1" placeholder="כתוב הודעה… (Enter לשליחה, Shift+Enter לשורה חדשה)" aria-label="הודעת צ'אט"></textarea>
+        <button type="submit" class="send" id="sendBtn" aria-label="שלח">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 12l16-8-6 8 6 8z" fill="currentColor"/></svg>
+        </button>
+        <button type="button" class="stop" id="stopBtn" aria-label="עצור" hidden>עצור</button>
+      </form>
+      <div class="composer-note" id="composerNote">התשובות מגיעות ממודל פתוח. לפעמים הוא טועה — שווה לבדוק דברים חשובים.</div>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <article class="card">
+      <h3>עברית קודם</h3>
+      <p>הממשק בנוי מימין לשמאל, והמודל מקבל הנחיה לענות בעברית. קוד ומספרים נשארים בכיוון הנכון.</p>
+    </article>
+    <article class="card">
+      <h3>זרימה בזמן אמת</h3>
+      <p>התשובה נכתבת מול העיניים מילה אחרי מילה, ואפשר לעצור באמצע אם משהו לא בכיוון.</p>
+    </article>
+    <article class="card">
+      <h3>מודל פתוח</h3>
+      <p>מאחורי האתר רץ Qwen4 35B A3B Uncensored — מודל במשקלים פתוחים (Apache 2.0) שכל אחד יכול להוריד ולהריץ בעצמו.</p>
+    </article>
+  </section>
+
+  <section class="how" id="how">
+    <h2>איך זה עובד</h2>
+    <ol class="steps">
+      <li><span class="num">01</span><div><h4>כותבים הודעה</h4><p>שואלים כל דבר — קוד, ניסוח, רעיון, הסבר. אפשר להמשיך שיחה ארוכה.</p></div></li>
+      <li><span class="num">02</span><div><h4>השרת שולח למודל</h4><p>הבקשה עוברת דרך שרת קטן שמחזיק את המפתח, כך שהמפתח לא נחשף בדפדפן.</p></div></li>
+      <li><span class="num">03</span><div><h4>מקבלים תשובה</h4><p>התשובה זורמת חזרה בזמן אמת. המכסה החינמית קטנה, לכן יש הגבלת הודעות ליום.</p></div></li>
+    </ol>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="foot-brand">
+    <span class="brand-mark small" aria-hidden="true">
+      <svg viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></g></svg>
+    </span>
+    <span>Novax<span class="ai">AI</span></span>
+  </div>
+  <p class="foot-note">אתר הדגמה. המודל רץ דרך API חיצוני, לא על השרת הזה. אין כאן שמירה של השיחות בשרת.</p>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>
