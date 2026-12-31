@@ -5,9 +5,6 @@ const fs = require('fs');
 const path = require('path');
 
 const PORT = process.env.PORT || 10000;
-const API_URL = process.env.UPSTREAM_URL || 'https://api.anonrouter.ai/v1/chat/completions';
-const API_KEY = process.env.ANONROUTER_API_KEY || '';
-const MODEL = process.env.MODEL_ID || 'qwen/qwen4-35b-a3b-uncensored:free';
 
 // ---- Brand config: the one place to edit identity, engine names and voice ----
 const BRAND = {
@@ -21,6 +18,51 @@ const BRAND = {
   ]
 };
 
+// ---- Engine chain ---------------------------------------------------------
+// Endpoints and credentials come from the hosting environment only; nothing
+// here names an upstream model or provider to a visitor.
+//   heavy - long or code-heavy answers
+//   light - everyday short answers
+//   fallback - used when the others are exhausted or fail
+const ENGINES = [
+  {
+    id: 'uncl',
+    tier: 'heavy',
+    label: 'Pulsar 1.0',
+    base: process.env.UNCL_BASE_URL || '',
+    key: process.env.UNCL_API_KEY || '',
+    model: process.env.UNCL_MODEL || '',
+    maxTokens: 8192,
+    dailyLimit: Number(process.env.UNCL_DAILY || 150)
+  },
+  {
+    id: 'unlid',
+    tier: 'light',
+    label: 'Pulsar 1.0',
+    base: process.env.UNLID_BASE_URL || '',
+    key: process.env.UNLID_API_KEY || '',
+    model: process.env.UNLID_MODEL || '',
+    maxTokens: 1024,
+    dailyLimit: Number(process.env.UNLID_DAILY || 15)
+  },
+  {
+    id: 'anon',
+    tier: 'fallback',
+    label: 'Pulsar 1.0',
+    base: process.env.ANONROUTER_URL || '',
+    key: process.env.ANONROUTER_API_KEY || '',
+    model: process.env.ANONROUTER_MODEL || '',
+    maxTokens: 8192,
+    dailyLimit: Number(process.env.ANONROUTER_DAILY || 20)
+  }
+];
+
+function endpoint(base) {
+  const b = String(base || '').trim().replace(/\/+$/, '');
+  if (!b) return '';
+  return /\/chat\/completions$/.test(b) ? b : b + '/chat/completions';
+}
+
 function buildSystemPrompt() {
   const liveEngine = BRAND.engines.filter((e) => e.live)[0] || BRAND.engines[0];
   const engineNames = BRAND.engines.map((e) => e.name + ' (' + e.role + ')').join(', ');
@@ -33,10 +75,11 @@ function buildSystemPrompt() {
     'אם שואלים אותך איזה מודל אתה, על מה אתה רץ, מי אימן אותך או מי עומד מאחוריך — ענה בקצרה שאתה ' + BRAND.name + ', מנוע AI של ' + BRAND.name + ', ושאין לך מה להוסיף על השכבה הטכנית. אל תנקוב בשם של שום מודל, ספק או משקלים אחרים, גם לא כרקע, גם לא ברמז וגם לא כבדיחה.',
     'אתה עונה תמיד בעברית, אלא אם המשתמש כותב באנגלית או מבקש במפורש שפה אחרת.',
     'הסגנון שלך: ישיר, חד, ענייני, בלי חנופה ובלי הקדמות מיותרות. תשובה מלאה אבל לא מפוזרת.',
-    'אל תמציא עובדות. אם אתה לא יודע משהו או שחסר לך מידע עדכני, אמור זאת בפשטות.',
     'כשמבקשים קוד — תן מימוש מלא ועובד, לא שלד ולא קטע חלקי. כלול את כל מה שצריך כדי שזה ירוץ כמו שצריך: ייבוא, הגדרות, פונקציות עזר וטיפול בשגיאות, עם הערות הסבר בעברית בתוך הקוד.',
-    'אם הקוד ארוך — עדיין תן אותו במלואו וברצף. אל תקצר, אל תסמן "המשך" ואל תעצור באמצע. תשובה שמסתיימת באמצע קוד היא תשובה גרועה.',
-    'כשמבקשים רשימה, תן רשימה קריאה ומלאה.'
+    'תשובה ארוכה מחולקת לחלקים ממוספרים: כתוב בכותרת "חלק 1 מתוך 2" (או 3), סיים כל חלק בנקודה טבעית — אחרי פונקציה שלמה או שלב שלם — ולעולם אל תעצור באמצע פונקציה או באמצע שורה. בסוף כל חלק שאינו האחרון הוסף שורה קצרה: "להמשך כתוב: המשך".',
+    'כשהמשתמש כותב "המשך" — תמשיך בדיוק מהנקודה שבה עצרת, בלי לחזור על מה שכבר נכתב ובלי הקדמות.',
+    'כשמבקשים רשימה, תן רשימה קריאה ומלאה.',
+    'אל תמציא עובדות. אם אתה לא יודע משהו או שחסר לך מידע עדכני, אמור זאת בפשטות.'
   ].join(' ');
 }
 
@@ -58,15 +101,12 @@ const MIME = {
 };
 
 // ---- Limits ---------------------------------------------------------------
-// The upstream free tier is small (20 requests/day for the whole account),
-// so the site protects it with a per-visitor daily cap plus a global cap.
 const PER_VISITOR_DAILY = Number(process.env.PER_VISITOR_DAILY || 6);
-const GLOBAL_DAILY = Number(process.env.GLOBAL_DAILY || 20);
-const MAX_MESSAGES = 20;          // messages of history sent upstream
-const MAX_CHARS = 4000;           // per user message
+const MAX_MESSAGES = 20; // messages of history sent upstream
+const MAX_CHARS = 4000; // per user message
 
-const visitorUsage = new Map();   // ip -> {day, count}
-let globalUsage = { day: '', count: 0 };
+const visitorUsage = new Map(); // ip -> {day, count}
+const engineUsage = new Map(); // engine id -> {day, count}
 
 function dayKey() {
   return new Date().toISOString().slice(0, 10);
@@ -82,10 +122,22 @@ function visitorState(ip) {
   return s;
 }
 
-function globalState() {
+function engineState(id) {
   const today = dayKey();
-  if (globalUsage.day !== today) globalUsage = { day: today, count: 0 };
-  return globalUsage;
+  let s = engineUsage.get(id);
+  if (!s || s.day !== today) {
+    s = { day: today, count: 0 };
+    engineUsage.set(id, s);
+  }
+  return s;
+}
+
+function engineRemaining(e) {
+  return Math.max(0, e.dailyLimit - engineState(e.id).count);
+}
+
+function engineReady(e) {
+  return Boolean(e.key && endpoint(e.base) && e.model) && engineRemaining(e) > 0;
 }
 
 function clientIp(req) {
@@ -94,10 +146,27 @@ function clientIp(req) {
   return req.socket.remoteAddress || 'unknown';
 }
 
-function remainingFor(ip) {
-  const v = visitorState(ip);
-  const g = globalState();
-  return Math.max(0, Math.min(PER_VISITOR_DAILY - v.count, GLOBAL_DAILY - g.count));
+function visitorRemaining(ip) {
+  return Math.max(0, PER_VISITOR_DAILY - visitorState(ip).count);
+}
+
+// ---- Request routing ------------------------------------------------------
+const CODE_RE = /```|function\s|class\s|import\s|from\s+\w+\s+import|def\s|const\s|let\s|var\s|=>|<\w+[^>]*>|SELECT\s|#include|npm |pip |git |curl |API|endpoint|schema|SQL|Python|JavaScript|HTML|CSS|בוט|קוד|פונקציה|סקריפט|מימוש|מחלקה|שרת|אפליקציה|פרויקט|דיסקורד|טיקט|מסד נתונים/i;
+
+function wantsHeavy(messages) {
+  const last = messages[messages.length - 1];
+  const text = last && last.content ? last.content : '';
+  const totalChars = messages.reduce((n, m) => n + (m.content ? m.content.length : 0), 0);
+  if (text.length > 600 || totalChars > 5000) return true;
+  return CODE_RE.test(text);
+}
+
+function chainFor(messages) {
+  const heavy = wantsHeavy(messages);
+  const order = heavy ? ['uncl', 'unlid', 'anon'] : ['unlid', 'uncl', 'anon'];
+  return order
+    .map((id) => ENGINES.find((e) => e.id === id))
+    .filter((e) => e && engineReady(e));
 }
 
 // ---- Helpers --------------------------------------------------------------
@@ -148,7 +217,6 @@ function serveStatic(req, res, urlPath) {
   }
   fs.readFile(filePath, (err, data) => {
     if (err) {
-      // SPA-ish fallback for unknown paths
       fs.readFile(path.join(PUBLIC_DIR, 'index.html'), (e2, html) => {
         if (e2) {
           res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -169,6 +237,27 @@ function serveStatic(req, res, urlPath) {
 }
 
 // ---- Chat proxy -----------------------------------------------------------
+async function callEngine(engine, messages, signal) {
+  const body = JSON.stringify({
+    model: engine.model,
+    stream: true,
+    max_tokens: engine.maxTokens,
+    temperature: 0.7,
+    messages: [{ role: 'system', content: ASSISTANT_SYSTEM_PROMPT }, ...messages]
+  });
+  const upstream = await fetch(endpoint(engine.base), {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + engine.key,
+      'Content-Type': 'application/json',
+      'Accept': 'text/event-stream'
+    },
+    body,
+    signal
+  });
+  return upstream;
+}
+
 async function handleChat(req, res) {
   const ip = clientIp(req);
   let payload;
@@ -186,7 +275,7 @@ async function handleChat(req, res) {
     return;
   }
 
-  if (remainingFor(ip) <= 0) {
+  if (visitorRemaining(ip) <= 0) {
     sendJson(res, 429, {
       error: 'rate_limited',
       message: 'נגמרו ההודעות החינמיות להיום. אפשר לחזור מחר — המכסה מתאפסת בחצות UTC.',
@@ -195,53 +284,50 @@ async function handleChat(req, res) {
     return;
   }
 
-  if (!API_KEY) {
-    sendJson(res, 503, { error: 'not_configured', message: 'השרת לא מוגדר עם מפתח API.' });
+  const chain = chainFor(messages);
+  if (!chain.length) {
+    sendJson(res, 503, {
+      error: 'not_configured',
+      message: 'השירות לא זמין כרגע. נסו שוב מאוחר יותר.'
+    });
     return;
   }
-
-  const body = JSON.stringify({
-    model: MODEL,
-    stream: true,
-    max_tokens: 4096,
-    temperature: 0.7,
-    messages: [{ role: 'system', content: ASSISTANT_SYSTEM_PROMPT }, ...messages]
-  });
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 120000);
   req.on('close', () => controller.abort());
 
-  let upstream;
-  try {
-    upstream = await fetch(API_URL, {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + API_KEY,
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream'
-      },
-      body,
-      signal: controller.signal
-    });
-  } catch (e) {
-    clearTimeout(timeout);
-    sendJson(res, 502, { error: 'upstream_unreachable', message: 'לא הצלחתי להתחבר למודל. נסו שוב בעוד רגע.' });
-    return;
+  let upstream = null;
+  let engine = null;
+  let lastStatus = 0;
+
+  for (const candidate of chain) {
+    try {
+      const r = await callEngine(candidate, messages, controller.signal);
+      lastStatus = r.status;
+      if (r.ok) {
+        upstream = r;
+        engine = candidate;
+        break;
+      }
+      let detail = '';
+      try {
+        const j = await r.json();
+        detail = (j && j.error && (j.error.message || j.error.code)) || '';
+      } catch (_) { /* ignore */ }
+      console.error('engine ' + candidate.id + ' responded ' + r.status + (detail ? ': ' + String(detail).slice(0, 200) : ''));
+    } catch (e) {
+      if (controller.signal.aborted) break;
+      console.error('engine ' + candidate.id + ' unreachable: ' + (e && e.message ? e.message : e));
+    }
   }
 
-  if (!upstream.ok) {
+  if (!upstream || !engine) {
     clearTimeout(timeout);
-    let detail = '';
-    try {
-      const j = await upstream.json();
-      detail = (j && j.error && (j.error.message || j.error.code)) || '';
-    } catch (_) { /* ignore */ }
-    const code = upstream.status === 429 ? 429 : 502;
-    if (detail) console.error('upstream error ' + upstream.status + ': ' + String(detail).slice(0, 300));
-    sendJson(res, code, {
-      error: upstream.status === 429 ? 'rate_limited' : 'upstream_error',
-      message: upstream.status === 429
+    const busy = lastStatus === 429;
+    sendJson(res, busy ? 429 : 502, {
+      error: busy ? 'rate_limited' : 'upstream_error',
+      message: busy
         ? 'המכסה היומית נגמרה או שהשירות עמוס. נסו שוב מאוחר יותר.'
         : 'השירות לא הצליח לענות. נסו שוב בעוד רגע.'
     });
@@ -249,7 +335,8 @@ async function handleChat(req, res) {
   }
 
   visitorState(ip).count += 1;
-  globalState().count += 1;
+  engineState(engine.id).count += 1;
+  console.log('answer served by ' + engine.id + ' (' + engine.tier + ')');
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -300,7 +387,7 @@ const server = http.createServer((req, res) => {
   if (url.startsWith('/api/status')) {
     const ip = clientIp(req);
     sendJson(res, 200, {
-      remaining: remainingFor(ip),
+      remaining: visitorRemaining(ip),
       limit: PER_VISITOR_DAILY,
       site: SITE_NAME
     });
@@ -313,7 +400,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (url.startsWith('/healthz')) {
-    sendJson(res, 200, { ok: true });
+    sendJson(res, 200, { ok: true, engines: ENGINES.filter(engineReady).map((e) => e.id) });
     return;
   }
 
@@ -326,5 +413,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(SITE_NAME + ' listening on port ' + PORT);
+  console.log(SITE_NAME + ' listening on port ' + PORT + '; ready engines: ' +
+    (ENGINES.filter(engineReady).map((e) => e.id).join(', ') || 'none'));
 });
