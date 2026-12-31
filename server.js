@@ -197,6 +197,18 @@ function nextResetAt(e) {
   return midnight.toISOString();
 }
 
+function soonestResetMs() {
+  let best = Infinity;
+  const now = Date.now();
+  for (const e of ENGINES) {
+    if (!(e.key && endpoint(e.base) && e.model)) continue;
+    if (engineReady(e)) return 0;
+    const at = Date.parse(nextResetAt(e));
+    if (!Number.isNaN(at)) best = Math.min(best, at - now);
+  }
+  return best === Infinity ? 0 : Math.max(0, best);
+}
+
 function publicEngines() {
   return ENGINES.filter((e) => e.key && endpoint(e.base) && e.model).map((e) => ({
     id: e.id,
@@ -325,12 +337,23 @@ async function handleChat(req, res) {
   const picked = payload && typeof payload.engine === 'string'
     ? ENGINES.find((e) => e.id === payload.engine)
     : null;
-  const chain = chainFor(messages, picked);
+  let chain = chainFor(messages, picked);
+  if (!chain.length) {
+    // Every engine is cooling down. If one comes back within a few seconds,
+    // wait for it instead of failing a visitor who is watching the page.
+    const waitMs = soonestResetMs();
+    if (waitMs > 0 && waitMs <= 25000) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs + 500));
+      chain = chainFor(messages, picked);
+    }
+  }
   const systemPrompt = buildSystemPrompt(picked ? picked.name : (chain[0] ? chain[0].name : undefined));
   if (!chain.length) {
+    const waitMs = soonestResetMs();
+    const mins = Math.max(1, Math.ceil(waitMs / 60000));
     sendJson(res, 503, {
-      error: 'not_configured',
-      message: 'השירות לא זמין כרגע. נסו שוב מאוחר יותר.'
+      error: 'busy',
+      message: 'כל המנועים עמוסים כרגע. נסו שוב בעוד ' + mins + ' דקות.'
     });
     return;
   }
