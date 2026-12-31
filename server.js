@@ -12,7 +12,8 @@ const BRAND = {
   // Engine lineup - edit names/versions here and the assistant follows.
   engines: [
     { id: 'pulsar', name: 'Pulsar 1.0', role: 'מנוע השיחה המהיר, ברירת המחדל', live: true },
-    { id: 'quasar', name: 'Quasar', role: 'מנוע החשיבה הכבדה', live: false },
+    { id: 'quasar', name: 'Quasar', role: 'מנוע הקוד והתשובות הארוכות', live: true },
+    { id: 'comet', name: 'Comet', role: 'מנוע הגיבוי השקט', live: true },
     { id: 'photon', name: 'Photon', role: 'מנוע תמונות וראייה', live: false },
     { id: 'nova-x', name: 'Nova X', role: 'מנוע הדגל', live: false }
   ]
@@ -28,7 +29,8 @@ const ENGINES = [
   {
     id: 'uncl',
     tier: 'heavy',
-    label: 'Pulsar 1.0',
+    name: 'Quasar',
+    desc: 'מנוע הקוד והתשובות הארוכות',
     base: process.env.UNCL_BASE_URL || '',
     key: process.env.UNCL_API_KEY || '',
     model: process.env.UNCL_MODEL || '',
@@ -38,7 +40,8 @@ const ENGINES = [
   {
     id: 'unlid',
     tier: 'light',
-    label: 'Pulsar 1.0',
+    name: 'Pulsar 1.0',
+    desc: 'מנוע השיחה המהיר, ברירת המחדל',
     base: process.env.UNLID_BASE_URL || '',
     key: process.env.UNLID_API_KEY || '',
     model: process.env.UNLID_MODEL || '',
@@ -48,7 +51,8 @@ const ENGINES = [
   {
     id: 'anon',
     tier: 'fallback',
-    label: 'Pulsar 1.0',
+    name: 'Comet',
+    desc: 'מנוע הגיבוי השקט',
     base: process.env.ANONROUTER_URL || '',
     key: process.env.ANONROUTER_API_KEY || '',
     model: process.env.ANONROUTER_MODEL || '',
@@ -63,8 +67,9 @@ function endpoint(base) {
   return /\/chat\/completions$/.test(b) ? b : b + '/chat/completions';
 }
 
-function buildSystemPrompt() {
-  const liveEngine = BRAND.engines.filter((e) => e.live)[0] || BRAND.engines[0];
+function buildSystemPrompt(engineName) {
+  const named = engineName ? { name: engineName } : null;
+  const liveEngine = named || BRAND.engines.filter((e) => e.live)[0] || BRAND.engines[0];
   const engineNames = BRAND.engines.map((e) => e.name + ' (' + e.role + ')').join(', ');
   return [
     'אתה ' + BRAND.name + ', העוזר החכם של אתר ' + BRAND.name + '.',
@@ -84,7 +89,7 @@ function buildSystemPrompt() {
 }
 
 const SITE_NAME = BRAND.name;
-const ASSISTANT_SYSTEM_PROMPT = buildSystemPrompt();
+const DEFAULT_PROMPT = buildSystemPrompt();
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MIME = {
@@ -173,12 +178,31 @@ function wantsHeavy(messages) {
   return CODE_RE.test(text);
 }
 
-function chainFor(messages) {
+function chainFor(messages, picked) {
   const heavy = wantsHeavy(messages);
   const order = heavy ? ['uncl', 'unlid', 'anon'] : ['unlid', 'uncl', 'anon'];
-  return order
+  const ids = picked ? [picked.id].concat(order.filter((id) => id !== picked.id)) : order;
+  return ids
     .map((id) => ENGINES.find((e) => e.id === id))
     .filter((e) => e && engineReady(e));
+}
+
+function nextResetAt(e) {
+  const cool = engineCooldown.get(e.id) || 0;
+  if (cool > Date.now()) return new Date(cool).toISOString();
+  const now = new Date();
+  const midnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
+  return midnight.toISOString();
+}
+
+function publicEngines() {
+  return ENGINES.filter((e) => e.key && endpoint(e.base) && e.model).map((e) => ({
+    id: e.id,
+    name: e.name,
+    desc: e.desc,
+    available: engineReady(e),
+    resetAt: engineReady(e) ? null : nextResetAt(e)
+  }));
 }
 
 // ---- Helpers --------------------------------------------------------------
@@ -249,13 +273,13 @@ function serveStatic(req, res, urlPath) {
 }
 
 // ---- Chat proxy -----------------------------------------------------------
-async function callEngine(engine, messages, signal) {
+async function callEngine(engine, messages, signal, systemPrompt) {
   const body = JSON.stringify({
     model: engine.model,
     stream: true,
     max_tokens: engine.maxTokens,
     temperature: 0.7,
-    messages: [{ role: 'system', content: ASSISTANT_SYSTEM_PROMPT }, ...messages]
+    messages: [{ role: 'system', content: systemPrompt }, ...messages]
   });
   const upstream = await fetch(endpoint(engine.base), {
     method: 'POST',
@@ -296,7 +320,11 @@ async function handleChat(req, res) {
     return;
   }
 
-  const chain = chainFor(messages);
+  const picked = payload && typeof payload.engine === 'string'
+    ? ENGINES.find((e) => e.id === payload.engine)
+    : null;
+  const chain = chainFor(messages, picked);
+  const systemPrompt = buildSystemPrompt(picked ? picked.name : (chain[0] ? chain[0].name : undefined));
   if (!chain.length) {
     sendJson(res, 503, {
       error: 'not_configured',
@@ -318,7 +346,7 @@ async function handleChat(req, res) {
     // transient, and a visitor should not see a failure for one bad round trip.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const r = await callEngine(candidate, messages, controller.signal);
+        const r = await callEngine(candidate, messages, controller.signal, systemPrompt);
         lastStatus = r.status;
         if (r.ok) {
           upstream = r;
@@ -423,6 +451,11 @@ async function handleChat(req, res) {
 // ---- Server ---------------------------------------------------------------
 const server = http.createServer((req, res) => {
   const url = req.url || '/';
+
+  if (url.startsWith('/api/engines')) {
+    sendJson(res, 200, { engines: publicEngines() });
+    return;
+  }
 
   if (url.startsWith('/api/status')) {
     const ip = clientIp(req);
