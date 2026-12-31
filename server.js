@@ -58,6 +58,17 @@ const ENGINES = [
     model: process.env.ANONROUTER_MODEL || '',
     maxTokens: 4096,
     dailyLimit: Number(process.env.ANONROUTER_DAILY || 20)
+  },
+  {
+    id: 'nebula',
+    tier: 'light',
+    name: 'Nebula',
+    desc: 'מנוע התשובות הקצרות',
+    base: process.env.MISTRAL_BASE_URL || 'https://api.mistral.ai/v1',
+    key: process.env.MISTRAL_API_KEY || '',
+    model: process.env.MISTRAL_MODEL || 'mistral-small-latest',
+    maxTokens: 2048,
+    dailyLimit: Number(process.env.MISTRAL_DAILY || 120)
   }
 ];
 
@@ -182,7 +193,7 @@ function wantsHeavy(messages) {
 
 function chainFor(messages, picked) {
   const heavy = wantsHeavy(messages);
-  const order = heavy ? ['quasar', 'pulsar', 'comet'] : ['pulsar', 'quasar', 'comet'];
+  const order = heavy ? ['quasar', 'pulsar', 'nebula', 'comet'] : ['pulsar', 'nebula', 'quasar', 'comet'];
   const ids = picked ? [picked.id].concat(order.filter((id) => id !== picked.id)) : order;
   return ids
     .map((id) => ENGINES.find((e) => e.id === id))
