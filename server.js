@@ -101,7 +101,7 @@ const MIME = {
 };
 
 // ---- Limits ---------------------------------------------------------------
-const PER_VISITOR_DAILY = Number(process.env.PER_VISITOR_DAILY || 6);
+const PER_VISITOR_DAILY = Number(process.env.PER_VISITOR_DAILY || 30);
 const MAX_MESSAGES = 20; // messages of history sent upstream
 const MAX_CHARS = 4000; // per user message
 
