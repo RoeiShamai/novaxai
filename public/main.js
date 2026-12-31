@@ -3,6 +3,7 @@
 
   var STORE_KEY = 'novaxai.chats.v2';
   var THEME_KEY = 'novaxai.theme';
+  var ENGINE_KEY = 'novaxai.engine';
   var MAX_CHATS = 30;
   var MAX_SEND = 20; // messages of history sent to the server
 
@@ -21,7 +22,15 @@
     chatList: document.getElementById('chatList'),
     menuBtn: document.getElementById('menuBtn'),
     newChatBtn: document.getElementById('newChatBtn'),
-    closeDrawer: document.getElementById('closeDrawer')
+    closeDrawer: document.getElementById('closeDrawer'),
+    enginePill: document.getElementById('enginePill'),
+    enginePillName: document.getElementById('enginePillName'),
+    engineMenu: document.getElementById('engineMenu'),
+    attachBtn: document.getElementById('attachBtn'),
+    attachRow: document.getElementById('attachRow'),
+    fileInput: document.getElementById('fileInput'),
+    composerNote: document.getElementById('composerNote'),
+    micBtn: document.getElementById('micBtn')
   };
 
   var store = { chats: [], activeId: null };
@@ -38,7 +47,9 @@
     return list.filter(function (m) {
       return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string';
     }).map(function (m) {
-      return { role: m.role, content: m.content };
+      var out = { role: m.role, content: m.content };
+      if (typeof m.display === 'string') out.display = m.display;
+      return out;
     });
   }
   function loadStore() {
@@ -217,7 +228,7 @@
     }
     showEmpty(false);
     chat.messages.forEach(function (m) {
-      var node = makeMessage(m.role, m.content);
+      var node = makeMessage(m.role, m.role === 'user' ? (m.display || m.content) : m.content);
       if (m.role === 'assistant') {
         addCopyButton(node.wrap, function () { return m.content; });
       }
@@ -342,6 +353,209 @@
       .catch(function () {});
   }
 
+  /* ---------- engines ---------- */
+  var ENGINES = [];
+  var picked = null;
+  try { picked = localStorage.getItem(ENGINE_KEY); } catch (e) {}
+
+  function engineLabel(id) {
+    if (!id) return 'אוטומטי';
+    for (var i = 0; i < ENGINES.length; i++) if (ENGINES[i].id === id) return ENGINES[i].name;
+    return 'אוטומטי';
+  }
+  function fmtReset(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var hh = String(d.getHours()); if (hh.length < 2) hh = '0' + hh;
+    var mm = String(d.getMinutes()); if (mm.length < 2) mm = '0' + mm;
+    return 'חוזר ב־' + hh + ':' + mm;
+  }
+  function renderEngines() {
+    el.engineMenu.innerHTML = '';
+    var opts = [{ id: '', name: 'אוטומטי', desc: 'בחירה לפי סוג השאלה', available: true }].concat(ENGINES);
+    opts.forEach(function (e) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'option');
+      b.className = 'engine-item' + ((picked || '') === (e.id || '') ? ' selected' : '');
+      if (e.available === false) { b.disabled = true; b.setAttribute('aria-disabled', 'true'); }
+      var n = document.createElement('span'); n.className = 'n';
+      var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = e.name; n.appendChild(nm);
+      if (e.tag) { var tg = document.createElement('em'); tg.textContent = e.tag; n.appendChild(tg); }
+      b.appendChild(n);
+      if (e.desc) { var d = document.createElement('span'); d.className = 'd'; d.textContent = e.desc; b.appendChild(d); }
+      if (e.available === false) {
+        var r = document.createElement('span'); r.className = 'r';
+        r.textContent = (fmtReset(e.resetAt) || 'לא זמין כרגע');
+        b.appendChild(r);
+      }
+      b.addEventListener('click', function () { pickEngine(e.id || ''); });
+      el.engineMenu.appendChild(b);
+    });
+    el.enginePillName.textContent = engineLabel(picked);
+  }
+  function pickEngine(id) {
+    picked = id || null;
+    try {
+      if (picked) localStorage.setItem(ENGINE_KEY, picked);
+      else localStorage.removeItem(ENGINE_KEY);
+    } catch (e) {}
+    closeEngineMenu();
+    renderEngines();
+    el.input.focus();
+  }
+  function openEngineMenu() {
+    renderEngines();
+    el.engineMenu.hidden = false;
+    el.enginePill.classList.add('open');
+    el.enginePill.setAttribute('aria-expanded', 'true');
+  }
+  function closeEngineMenu() {
+    el.engineMenu.hidden = true;
+    el.enginePill.classList.remove('open');
+    el.enginePill.setAttribute('aria-expanded', 'false');
+  }
+  el.enginePill.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    if (el.engineMenu.hidden) openEngineMenu(); else closeEngineMenu();
+  });
+  document.addEventListener('click', function (ev) {
+    if (el.engineMenu.hidden) return;
+    if (el.engineMenu.contains(ev.target) || el.enginePill.contains(ev.target)) return;
+    closeEngineMenu();
+  });
+  function loadEngines() {
+    fetch('/api/engines', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        ENGINES = Array.isArray(d && d.engines) ? d.engines : [];
+        if (picked && !engineLabel(picked)) picked = null;
+        renderEngines();
+      })
+      .catch(function () {});
+  }
+
+  /* ---------- attachments ---------- */
+  var MAX_FILE_CHARS = 12000;
+  var MAX_FILE_BYTES = 1024 * 1024;
+  var MAX_FILES = 3;
+  var attached = [];
+  var noteTimer = null;
+
+  function fileNote(msg) {
+    el.composerNote.textContent = msg;
+    el.composerNote.hidden = !msg;
+    if (noteTimer) clearTimeout(noteTimer);
+    if (msg) noteTimer = setTimeout(function () { el.composerNote.hidden = true; }, 8000);
+  }
+  function humanSize(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return Math.round(n / 1024) + ' KB';
+    return (n / 1048576).toFixed(1) + ' MB';
+  }
+  function renderFiles() {
+    el.attachRow.innerHTML = '';
+    el.attachRow.hidden = attached.length === 0;
+    attached.forEach(function (f, idx) {
+      var chip = document.createElement('span');
+      chip.className = 'attach-chip';
+      var b = document.createElement('b'); b.textContent = f.name; chip.appendChild(b);
+      var i = document.createElement('i'); i.textContent = humanSize(f.size); chip.appendChild(i);
+      var x = document.createElement('button');
+      x.type = 'button'; x.className = 'attach-x'; x.setAttribute('aria-label', 'הסרת קובץ');
+      x.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>';
+      x.addEventListener('click', function () { attached.splice(idx, 1); renderFiles(); });
+      chip.appendChild(x);
+      el.attachRow.appendChild(chip);
+    });
+  }
+  var TEXT_EXT = /^(txt|md|markdown|csv|tsv|json|js|mjs|ts|jsx|tsx|py|html|htm|css|scss|yml|yaml|xml|log|sql|java|c|h|cpp|cs|go|rs|rb|php|sh|env|ini|toml)$/;
+  function addFiles(list) {
+    var arr = Array.prototype.slice.call(list || []);
+    var notes = [];
+    arr.forEach(function (file) {
+      var name = file.name || 'קובץ';
+      var ext = (name.split('.').pop() || '').toLowerCase();
+      var type = file.type || '';
+      if (attached.length >= MAX_FILES) { notes.push('אפשר לצרף עד ' + MAX_FILES + ' קבצים להודעה.'); return; }
+      if (type.indexOf('image/') === 0) { notes.push('תמונות עדיין לא נתמכות — המנועים קוראים טקסט בלבד.'); return; }
+      if (ext === 'pdf') { notes.push('PDF עדיין לא נתמך. אפשר להעתיק את הטקסט ולהדביק אותו בצ׳אט.'); return; }
+      if (!TEXT_EXT.test(ext) && type.indexOf('text/') !== 0) {
+        notes.push('סוג הקובץ' + (ext ? ' .' + ext : '') + ' לא נתמך.');
+        return;
+      }
+      if (file.size > MAX_FILE_BYTES) { notes.push(name + ' גדול מדי (מקסימום 1MB).'); return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var text = String(reader.result || '');
+        var cut = false;
+        if (text.length > MAX_FILE_CHARS) { text = text.slice(0, MAX_FILE_CHARS); cut = true; }
+        attached.push({ name: name, size: file.size, text: text });
+        renderFiles();
+        if (cut) fileNote('נקראו ' + MAX_FILE_CHARS + ' התווים הראשונים של ' + name + '.');
+      };
+      reader.onerror = function () { fileNote('לא הצלחתי לקרוא את ' + name + '.'); };
+      reader.readAsText(file);
+    });
+    if (notes.length) fileNote(notes[0]);
+  }
+  el.attachBtn.addEventListener('click', function () { el.fileInput.click(); });
+  el.fileInput.addEventListener('change', function () {
+    addFiles(el.fileInput.files);
+    el.fileInput.value = '';
+  });
+  el.form.addEventListener('dragover', function (e) { e.preventDefault(); });
+  el.form.addEventListener('drop', function (e) {
+    e.preventDefault();
+    if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files);
+  });
+
+  /* ---------- dictation ---------- */
+  var recog = null;
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    el.micBtn.hidden = true;
+  } else {
+    el.micBtn.addEventListener('click', function () {
+      if (recog) { try { recog.stop(); } catch (e) {} return; }
+      var base = el.input.value;
+      recog = new SR();
+      recog.lang = 'he-IL';
+      recog.interimResults = true;
+      recog.continuous = false;
+      el.micBtn.classList.add('on');
+      recog.onresult = function (ev) {
+        var t = '';
+        for (var i = ev.resultIndex; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+        el.input.value = (base ? base + ' ' : '') + t;
+        autoGrow();
+      };
+      recog.onerror = function () { fileNote('ההכתבה לא עבדה בדפדפן הזה. אפשר להקליד.'); };
+      recog.onend = function () {
+        recog = null;
+        el.micBtn.classList.remove('on');
+        el.input.focus();
+      };
+      try { recog.start(); } catch (e) { recog = null; el.micBtn.classList.remove('on'); }
+    });
+  }
+
+  /* ---------- keyboard / visual viewport ---------- */
+  function syncViewport() {
+    var vv = window.visualViewport;
+    if (!vv) return;
+    var root = document.documentElement;
+    root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+    root.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px');
+    if (stick) scrollDown(true);
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncViewport);
+    window.visualViewport.addEventListener('scroll', syncViewport);
+    syncViewport();
+  }
+
   /* ---------- composer ---------- */
   function autoGrow() {
     el.input.style.height = 'auto';
@@ -375,21 +589,35 @@
   function send(raw) {
     if (busy) return;
     var text = String(raw || '').trim();
-    if (!text) return;
+    var filesNow = attached.slice();
+    if (!text && !filesNow.length) return;
+    if (!text) text = 'תסכם לי את הקובץ.';
     var chat = activeChat();
     if (!chat) { newChat(); chat = activeChat(); }
 
     el.input.value = '';
     autoGrow();
 
-    chat.messages.push({ role: 'user', content: text });
+    var apiText = text;
+    filesNow.forEach(function (f) {
+      apiText += '\n\n--- קובץ: ' + f.name + ' ---\n' + f.text + '\n--- סוף הקובץ ---';
+    });
+    var display = text + (filesNow.length
+      ? '\n📎 ' + filesNow.map(function (f) { return f.name; }).join(', ')
+      : '');
+
+    attached = [];
+    renderFiles();
+    fileNote('');
+
+    chat.messages.push({ role: 'user', content: apiText, display: display });
     if (!chat.title) chat.title = titleFrom(text);
     chat.at = Date.now();
     save();
 
     showEmpty(false);
     stick = true;
-    makeMessage('user', text);
+    makeMessage('user', display);
     scrollDown(true);
 
     var holder = makeMessage('assistant', '');
@@ -402,13 +630,21 @@
     controller = new AbortController();
 
     var payload = chat.messages.slice(-MAX_SEND).map(function (m) {
-      return { role: m.role, content: m.content };
+      var c = m.content;
+      if (c.length > 24000) c = c.slice(0, 24000);
+      return { role: m.role, content: c };
     });
+    var total = 0;
+    for (var pi = 0; pi < payload.length; pi++) total += payload[pi].content.length;
+    while (total > 60000 && payload.length > 2) {
+      total -= payload[0].content.length;
+      payload.shift();
+    }
 
     fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: payload }),
+      body: JSON.stringify({ messages: payload, engine: picked || undefined }),
       signal: controller.signal
     }).then(function (res) {
       if (!res.ok) {
@@ -496,5 +732,8 @@
   loadStore();
   renderThread();
   renderList();
+  renderFiles();
+  renderEngines();
+  loadEngines();
   refreshQuota();
 })();
