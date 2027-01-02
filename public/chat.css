@@ -194,7 +194,7 @@ textarea:focus,textarea:focus-visible{outline:none;box-shadow:none;border:0;back
 .gift-msg.good{color:#67d38a}
 
 /* The upgrade moment */
-#upgrade{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(3,3,5,.88);opacity:0;transition:opacity .3s ease}
+#upgrade{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(3,3,5,.95);backdrop-filter:blur(6px);opacity:0;transition:opacity .3s ease}
 #upgrade.on{opacity:1}
 .up-glow{position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.22),transparent 62%);transform:scale(.4);opacity:0}
 #upgrade.on .up-glow{animation:up-glow 1.5s cubic-bezier(.2,.7,.2,1) forwards}
