@@ -1675,6 +1675,9 @@ async function handleChat(req, res) {
       if (image) chain = chain.filter(function (e) { return e.supportsImages; });
     }
   }
+  const lastUser = messages[messages.length - 1];
+  const lastText = lastUser && lastUser.content ? lastUser.content : '';
+
   // Code and build requests are the one place where the local engine hurts:
   // it is slow and tends to answer with another plan. Those go to the strongest
   // cloud engine first; everything else still prefers the home machine.
@@ -1705,8 +1708,6 @@ async function handleChat(req, res) {
 
   // Web search: always when the user pressed the search button, otherwise only
   // for questions that clearly need current information.
-  const lastUser = messages[messages.length - 1];
-  const lastText = lastUser && lastUser.content ? lastUser.content : '';
   const wantSearch = payload && payload.search === true;
   const searchSources = [];
   const smallTalk = isSmallTalk(lastText);
