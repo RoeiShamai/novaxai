@@ -71,7 +71,7 @@ dialog#navigation .icon.close{margin-inline-start:auto}
 @keyframes menu-rise{to{opacity:1;transform:none}}
 @media(max-width:560px){
  .hero{padding-block:clamp(44px,7vh,72px) clamp(48px,7vh,72px)}
- .hero .ghost{font-size:clamp(130px,38vw,160px);inset-inline-end:-.46em;inset-block-start:38%;opacity:.75}
+ .hero .ghost{display:none}
  .hero .meta{margin-block-end:18px}
  .hero h1{margin-block-end:18px}
  .hero p.lead{margin-block-end:30px}
