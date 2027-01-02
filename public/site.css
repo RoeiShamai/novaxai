@@ -174,3 +174,13 @@ progress{width:100%;height:10px;display:block;accent-color:var(--solid)}
 @media(max-width:350px){.top .theme{width:30px}.top .brand{font-size:17px}.top .mobile{width:30px}.top .btn{padding-inline:8px}.segment button{padding-inline:6px}}
 html[data-theme=light] .brand b,html[data-theme=light] .tile{background:#fff;color:#0a0a0a;border-color:#ccc}
 .brand b svg,.tile svg{width:75%;height:75%}
+
+/* page-level polish */
+@keyframes nx-page{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+body{animation:nx-page .3s ease both}
+a,button{transition:color .16s ease,background .16s ease,border-color .16s ease,transform .12s ease}
+button:active{transform:scale(.985)}
+@media(prefers-reduced-motion:reduce){
+  body{animation:none}
+  *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
+}

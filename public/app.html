@@ -24,7 +24,7 @@
 <header class="row"><button class="icon" id="drawerBtn" aria-label="תפריט שיחות" aria-controls="drawer" data-icon="menu"></button><a class="brand" href="/" dir="ltr"><span>Novax<span>AI</span></span><b aria-hidden="true"><svg viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></svg></b></a>
 <div class="row actions"><button class="icon theme" aria-label="החלפת ערכת צבעים"></button><button id="avatar" aria-label="תפריט חשבון" aria-expanded="false" disabled>—</button></div>
 <div id="userMenu" class="popup" hidden><a href="/account">חשבון</a><a href="/plans">חבילות</a><button class="logout" hidden>התנתקות</button></div></header>
-<div id="shade" hidden></div><aside id="drawer" aria-label="תפריט שיחות"><div class="row"><button class="btn primary" id="fresh" data-icon="plus">שיחה חדשה</button><button class="icon" id="closeDrawer" data-icon="close" aria-label="סגירה"></button></div>
+<div id="shade" hidden></div><aside id="drawer" aria-label="תפריט שיחות"><div class="grab" aria-hidden="true"></div><div class="row"><button class="btn primary" id="fresh" data-icon="plus">שיחה חדשה</button><button class="icon" id="closeDrawer" data-icon="close" aria-label="סגירה"></button></div>
 <div id="who">בטעינה…</div><small id="today"></small>
 <nav><a href="/">בית</a><a href="/plans">חבילות</a><a href="/#faq">שאלות</a><button class="logout" hidden>התנתקות</button></nav>
 <h3>שיחות אחרונות</h3><div id="history">בטעינה…</div>
@@ -38,10 +38,9 @@
 <div class="row tools"><input hidden type="file" accept="image/*,audio/*,video/*,.txt,.md,.csv,.json,.html,.js,.py,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx">
 <button class="icon" id="attach" data-icon="clip" aria-label="צירוף קובץ"></button>
 <button id="engine" aria-expanded="false">אוטומטי</button><div class="popup" id="options" hidden></div>
-<button class="search" disabled title="פועל אוטומטית" data-icon="world">חיפוש ברשת</button>
+<button class="search" id="search" aria-pressed="false" data-icon="world" title="חיפוש באינטרנט">חיפוש ברשת</button>
 <button class="icon mic" disabled title="בקרוב" aria-label="הקלטה בקרוב" data-icon="mic"></button>
 <button class="icon primary" id="send" data-icon="send" aria-label="שליחה"></button></div></fieldset>
-<button id="stop" class="btn" hidden>עצור</button>
 <small id="meter" role="status" hidden></small><small id="hint">לשורה חדשה לוחצים על <bdi dir="ltr">Shift + Enter</bdi></small></div></main>
 
 <div id="toast" role="status" hidden></div>

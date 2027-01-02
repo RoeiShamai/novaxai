@@ -63,7 +63,7 @@ const PLANS = {
     cta: 'התחל בחינם',
     features: [
       '30 הודעות ביום',
-      'כל מנועי השיחה',
+      'המנועים המהירים: Pulsar ו־Vega',
       'העלאת קבצים לשיחה',
       'תשובות בזמן אמת',
       'היסטוריית שיחות במכשיר'
@@ -81,7 +81,7 @@ const PLANS = {
     cta: 'בחר Plus',
     features: [
       'מכסה יומית של 1,500 קרדיטים',
-      'מנועים חזקים יותר עולים יותר קרדיטים',
+      'כל מנועי החינם ועוד Comet',
       'בחירת מנוע ידנית',
       'תשובות ארוכות יותר',
       'תמיכה במייל'
@@ -99,7 +99,7 @@ const PLANS = {
     cta: 'בחר Pro',
     features: [
       'מכסה יומית של 4,000 קרדיטים',
-      'עדיפות ראשונה במנועים',
+      'כל המנועים, כולל Quasar',
       'חשיפה מוקדמת ל־Nova X',
       'שימוש מסחרי',
       'תמיכה מהירה'
@@ -109,6 +109,20 @@ const PLANS = {
 
 function planFor(id) {
   return PLANS[id] || PLANS.free;
+}
+
+// Which plans may use which engine. Admins pass every lock.
+const PLAN_RANK = { free: 0, plus: 1, pro: 2 };
+function engineAllowed(engine, user) {
+  if (!engine) return false;
+  if (user && isAdmin(user)) return true;
+  const need = PLAN_RANK[engine.minPlan || 'free'];
+  const have = PLAN_RANK[(user && user.plan) || 'free'];
+  return (have === undefined ? 0 : have) >= (need === undefined ? 0 : need);
+}
+function planLabelFor(planId) {
+  const p = PLANS[planId];
+  return p ? p.name : 'Pro';
 }
 
 function publicPlans() {
@@ -139,6 +153,7 @@ const ENGINES = [
   {
     id: 'quasar',
     tier: 'heavy',
+    minPlan: 'pro',
     name: 'Quasar',
     desc: 'מנוע הקוד והתשובות הארוכות',
     base: process.env.UNCL_BASE_URL || '',
@@ -151,6 +166,7 @@ const ENGINES = [
   {
     id: 'pulsar',
     tier: 'light',
+    minPlan: 'free',
     name: 'Pulsar 1.0',
     desc: 'מנוע השיחה המהיר, ברירת המחדל',
     base: process.env.UNLID_BASE_URL || '',
@@ -163,6 +179,7 @@ const ENGINES = [
   {
     id: 'comet',
     tier: 'fallback',
+    minPlan: 'plus',
     name: 'Comet',
     desc: 'מנוע הגיבוי השקט',
     base: process.env.ANONROUTER_URL || '',
@@ -175,6 +192,7 @@ const ENGINES = [
   {
     id: 'vega',
     tier: 'local',
+    minPlan: 'free',
     name: 'Vega',
     desc: 'מנוע הבית — חזק ופרטי, זמין כשהמחשב מחובר',
     base: process.env.LOCAL_BASE_URL || '',
@@ -188,6 +206,7 @@ const ENGINES = [
   {
     id: 'nebula',
     tier: 'light',
+    minPlan: 'pro',
     name: 'Nebula',
     desc: 'מנוע התשובות הקצרות',
     base: process.env.MISTRAL_BASE_URL || 'https://api.mistral.ai/v1',
@@ -1148,13 +1167,13 @@ function wantsHeavy(messages) {
 
 const CODE_RE = /\`\`\`|function\s|class\s|import\s|from\s+\w+\s+import|def\s|const\s|let\s|var\s|=>|<\w+[^>]*>|SELECT\s|#include|npm |pip |git |curl |API|endpoint|schema|SQL|Python|JavaScript|HTML|CSS|בוט|קוד|פונקציה|סקריפט|מימוש|מחלקה|שרת|אפליקציה|פרויקט|דיסקורד|טיקט|מסד נתונים/i;
 
-function chainFor(messages, picked) {
+function chainFor(messages, picked, user) {
   const heavy = wantsHeavy(messages);
   const order = heavy ? ['vega', 'quasar', 'pulsar', 'nebula', 'comet'] : ['vega', 'pulsar', 'nebula', 'quasar', 'comet'];
   const ids = picked ? [picked.id].concat(order.filter((id) => id !== picked.id)) : order;
   return ids
     .map((id) => ENGINES.find((e) => e.id === id))
-    .filter((e) => e && engineReady(e));
+    .filter((e) => e && engineReady(e) && engineAllowed(e, user));
 }
 
 function nextResetAt(e) {
@@ -1177,13 +1196,16 @@ function soonestResetMs() {
   return best === Infinity ? 0 : Math.max(0, best);
 }
 
-function publicEngines() {
+function publicEngines(user) {
   return ENGINES.filter((e) => e.key && endpoint(e.base) && e.model).map((e) => ({
     id: e.id,
     name: e.name,
     desc: e.desc,
     available: engineReady(e),
-    resetAt: engineReady(e) ? null : nextResetAt(e)
+    resetAt: engineReady(e) ? null : nextResetAt(e),
+    minPlan: e.minPlan || 'free',
+    minPlanName: planLabelFor(e.minPlan || 'free'),
+    locked: !engineAllowed(e, user)
   }));
 }
 
@@ -1226,14 +1248,22 @@ async function handleChat(req, res) {
   const picked = payload && typeof payload.engine === 'string'
     ? ENGINES.find((e) => e.id === payload.engine)
     : null;
-  let chain = chainFor(messages, picked);
+  if (picked && !engineAllowed(picked, user)) {
+    sendJson(res, 403, {
+      error: 'engine_locked',
+      message: 'המנוע ' + picked.name + ' זמין בחבילת ' + planLabelFor(picked.minPlan || 'pro') + '. אפשר להמשיך במנוע אחר או לשדרג.',
+      upgrade: true
+    });
+    return;
+  }
+  let chain = chainFor(messages, picked, user);
   if (!chain.length) {
     // Every engine is cooling down. If one comes back within a few seconds,
     // wait for it instead of failing a visitor who is watching the page.
     const waitMs = soonestResetMs();
     if (waitMs > 0 && waitMs <= 25000) {
       await new Promise((resolve) => setTimeout(resolve, waitMs + 500));
-      chain = chainFor(messages, picked);
+      chain = chainFor(messages, picked, user);
     }
   }
   const chosenEngine = picked || chain[0] || null;
@@ -1297,7 +1327,18 @@ async function handleChat(req, res) {
     // transient, and a visitor should not see a failure for one bad round trip.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const r = await callEngine(candidate, messages, controller.signal, systemPrompt);
+        // Give each engine about 18 seconds to start answering, then move on.
+        const attemptCtrl = new AbortController();
+        const relay = function () { try { attemptCtrl.abort(); } catch (e) {} };
+        controller.signal.addEventListener('abort', relay);
+        const firstByte = setTimeout(relay, Number(process.env.ENGINE_FIRST_BYTE_MS || 18000));
+        let r;
+        try {
+          r = await callEngine(candidate, messages, attemptCtrl.signal, systemPrompt);
+        } finally {
+          clearTimeout(firstByte);
+          controller.signal.removeEventListener('abort', relay);
+        }
         lastStatus = r.status;
         if (r.ok) {
           upstream = r;
@@ -1829,7 +1870,11 @@ async function handle(req, res) {
   }
 
   if (pathOnly === '/api/engines') {
-    sendJson(res, 200, { engines: publicEngines() });
+    const engineUser = await currentUser(req);
+    sendJson(res, 200, {
+      engines: publicEngines(engineUser),
+      plan: (engineUser && engineUser.plan) || 'free'
+    });
     return;
   }
 
