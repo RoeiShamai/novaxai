@@ -2400,6 +2400,56 @@ async function handle(req, res) {
     return;
   }
 
+  // The Vega runner is the long-running loop on the owner's machine. It carries
+  // no secrets (the setup key lives in that machine's config.json), so it can be
+  // served openly and repaired in place without redoing the big downloads.
+  if (pathOnly === '/api/vega/runner' && req.method === 'GET') {
+    try {
+      const body = fs.readFileSync(path.join(PUBLIC_DIR, 'vega', 'novax-runner.ps1'), 'utf8');
+      res.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      res.end(body);
+    } catch (e) {
+      sendJson(res, 500, { error: 'runner_missing', message: 'קובץ ההרצה לא נמצא.' });
+    }
+    return;
+  }
+
+  // A one-click repair for a machine whose novax.ps1 is out of date: it replaces
+  // only that file and starts Vega, keeping the model and the runtime as they are.
+  if (pathOnly === '/api/vega/repair' && req.method === 'GET') {
+    const site = 'https://' + String(req.headers.host || 'novaxai-c7ak.onrender.com');
+    const ps = [
+      "$dest = Join-Path $env:LOCALAPPDATA 'NovaxAI\\novax.ps1';",
+      "if (-not (Test-Path (Split-Path $dest))) { Write-Host '  Vega is not set up on this machine yet. Run the setup file first.' -ForegroundColor Yellow; exit 1 };",
+      "$text = (Invoke-WebRequest -Uri '" + site + "/api/vega/runner' -UseBasicParsing).Content;",
+      "[IO.File]::WriteAllText($dest, $text, (New-Object Text.UTF8Encoding($true)));",
+      "Write-Host '  Vega updated.' -ForegroundColor Green"
+    ].join(' ');
+    const lines = [
+      '@echo off',
+      'setlocal',
+      'echo Updating Vega. Nothing is downloaded again.',
+      'powershell -NoProfile -ExecutionPolicy Bypass -Command "' + ps + '"',
+      'if errorlevel 1 goto end',
+      'powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\\NovaxAI\\novax.ps1"',
+      ':end',
+      'pause'
+    ];
+    const body = lines.join('\r\n') + '\r\n';
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': 'attachment; filename="fix-vega.bat"',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    res.end(body);
+    return;
+  }
+
   if (pathOnly === '/api/vega/status') {
     const ve = ENGINES.find(function (e) { return e.id === 'vega'; });
     sendJson(res, 200, {

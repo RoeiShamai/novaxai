@@ -442,32 +442,44 @@ try {
     $psi.FileName = $cf
     $psi.Arguments = "tunnel --url http://localhost:11500 --no-autoupdate"
     $psi.RedirectStandardError = $true
-    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardOutput = $false
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
     $p = [System.Diagnostics.Process]::Start($psi)
     $lastUrl = ""
     $lastBeat = Get-Date
     $announced = $false
+    # One read at a time: a new ReadLineAsync on a stream that already has a
+    # pending read throws "The stream is currently in use by a previous
+    # operation". So the pending read is started once and reused.
+    $pending = $p.StandardError.ReadLineAsync()
     while (-not $p.HasExited) {
-      $task = $p.StandardError.ReadLineAsync()
-      if ($task.Wait(2000)) {
-        $line = $task.Result
-        if ($null -ne $line -and $line -match "https://[a-z0-9-]+\.trycloudflare\.com") {
-          $lastUrl = $Matches[0]
-          Log "tunnel $lastUrl"
-          if (Register $lastUrl) {
-            if (-not $announced) {
-              Write-Host ""
-              Ok "Connected. The site is now using this machine."
-              Say "Leave this window open while you use it."
-              Say "To stop it: type  novax stop"
-              Write-Host ""
-              $announced = $true
+      if ($null -ne $pending) {
+        if ($pending.Wait(1000)) {
+          $line = $null
+          try { $line = $pending.Result } catch { $line = $null }
+          $pending = $null
+          if ($null -ne $line -and $line -match "https://[a-z0-9-]+\.trycloudflare\.com") {
+            $lastUrl = $Matches[0]
+            Log "tunnel $lastUrl"
+            if (Register $lastUrl) {
+              if (-not $announced) {
+                Write-Host ""
+                Ok "Connected. The site is now using this machine."
+                Say "Leave this window open while you use it."
+                Say "To stop it: type  novax stop"
+                Write-Host ""
+                $announced = $true
+              }
             }
+            $lastBeat = Get-Date
           }
-          $lastBeat = Get-Date
+          if ($null -ne $line) {
+            try { $pending = $p.StandardError.ReadLineAsync() } catch { $pending = $null }
+          }
         }
+      } else {
+        Start-Sleep -Milliseconds 400
       }
       if ($lastUrl -and ((Get-Date) - $lastBeat).TotalMinutes -ge 10) {
         Register $lastUrl
