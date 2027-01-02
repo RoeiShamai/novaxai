@@ -418,7 +418,11 @@ if ($Action -match "^(status|state)$") {
   exit 0
 }
 
-if (ProxyUp) {
+# Only another running copy of this same script counts as "already running".
+# The gate process on its own is not enough: a crash can leave the gate up with
+# no tunnel behind it, and that must not block a fresh start.
+$others = @(Get-Ours | Where-Object { $_.CommandLine -and $_.CommandLine -like "*$Root\novax.ps1*" })
+if ($others.Count -gt 0) {
   Ok "Vega is already running in another window."
   exit 0
 }
