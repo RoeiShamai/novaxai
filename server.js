@@ -1898,7 +1898,7 @@ async function handleChat(req, res) {
     'X-Accel-Buffering': 'no'
   });
   res.write(': open\n\n');
-  const ping = setInterval(function () { try { res.write(': waiting\n\n'); } catch (e) {} }, 5000);
+  const ping = setInterval(function () { try { res.write(': ping\n\n'); } catch (e) {} }, 5000);
   const chatStartedAt = Date.now();
 
   for (const candidate of chain) {
@@ -2013,7 +2013,6 @@ async function handleChat(req, res) {
   engineState(engine.id).count += 1;
   console.log('answer served by ' + engine.id + ' (' + engine.tier + ')' + (user ? ' user ' + user.id : ' guest'));
 
-  clearInterval(ping);
   if (engine && engine.id === 'vega') { VEGA_LAST.totalMs = Date.now() - chatStartedAt; }
   if (searchSources.length) {
     try { res.write('data: ' + JSON.stringify({ sources: searchSources }) + '\n\n'); } catch (e) {}
@@ -2028,7 +2027,7 @@ async function handleChat(req, res) {
 
   const MAX_CONTINUE = Number(process.env.MAX_CONTINUE_ROUNDS || 4);
   const MAX_TOTAL_CHARS = Number(process.env.MAX_ANSWER_CHARS || 60000);
-  const CONTINUE_NUDGE = 'המשך את התשובה מהנקודה המדויקת שבה נעצרת. אל תחזור על מה שכבר נכתב, אל תפתח בהקדמה ואל תסכם. פשוט תמשיך מאותה שורה.';
+  const CONTINUE_NUDGE = 'המשך את התשובה מהנקודה המדויקת שבה נעצרת, גם אם היא נקטעה באמצע שורה או באמצע קוד. אל תחזור על מה שכבר נכתב, אל תפתח בהקדמה ואל תסכם. פשוט תמשיך מאותה שורה.';
 
   let produced = '';
   let rounds = 0;
@@ -2045,7 +2044,10 @@ async function handleChat(req, res) {
       // If the engine goes silent mid-answer there is nothing to wait for: cut
       // it loose and tell the visitor plainly instead of leaving the page
       // spinning until the two minute cap.
-      const idleMs = Number(process.env.STREAM_IDLE_MS || (current && current.id === 'vega' ? 60000 : 60000));
+      // A long code block can pause the upstream for a while, especially when the
+      // home machine is also loading the model. Two minutes of true silence is a
+      // real stall; one minute was cutting healthy answers in half.
+      const idleMs = Number(process.env.STREAM_IDLE_MS || (current && current.id === 'vega' ? 120000 : 90000));
       let stalled = false;
       let idleTimer = setTimeout(function () { stalled = true; try { reader.cancel(); } catch (e) {} }, idleMs);
       try {
@@ -2092,7 +2094,10 @@ async function handleChat(req, res) {
       }
 
       if (stopped) break;
-      if (finishReason !== 'length') break;
+      // Half an answer that went quiet is not the end of the answer. Ask the
+      // engine to carry on from where it stopped instead of losing the text.
+      const cutShort = finishReason === 'length' || stalled;
+      if (!cutShort) break;
       if (controller.signal.aborted) break;
       if (rounds >= MAX_CONTINUE || produced.length >= MAX_TOTAL_CHARS) {
         capHit = true;
@@ -2112,7 +2117,12 @@ async function handleChat(req, res) {
       } catch (e) {
         next = null;
       }
-      if (!next || !next.ok) break;
+      if (!next || !next.ok) {
+        // The engine would not carry on. Say it plainly and keep the text that
+        // did arrive, so a continuation can be asked for.
+        try { res.write('data: ' + JSON.stringify({ t: '\n\n(התשובה נקטעה כאן. כתוב ״המשך״ ואמשיך מאותה נקודה.)' }) + '\n\n'); } catch (_) {}
+        break;
+      }
       rounds += 1;
       current = next;
       if (produced && !/\s$/.test(produced)) {
