@@ -1747,6 +1747,30 @@ async function handleChat(req, res) {
       console.error('[search] failed: ' + (e && e.message));
     }
   }
+  // Identity and model questions never go to an engine: a small model reads the
+  // "don't name models" rule and clams up, and the sentence must name the engine
+  // the visitor actually picked. So the server writes this answer itself.
+  if (identity && !wantSearch) {
+    const named = BRAND.engines.filter(function (e) { return e.live; })
+      .map(function (e) { return e.name + ' — ' + e.role; });
+    const text = 'אני ' + BRAND.name + ', הבינה המלאכותית של ' + BRAND.name + '.\n\n'
+      + 'באתר רצים שני מנועים: ' + named.join(', ') + '.\n\n'
+      + 'בסרגל נבחר כרגע ' + profile.name + ', והוא זה שמשיב לך עכשיו.';
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no'
+    });
+    res.write(': open\n\n');
+    for (let i = 0; i < text.length; i += 18) {
+      try { res.write('data: ' + JSON.stringify({ t: text.slice(i, i + 18) }) + '\n\n'); } catch (e) { break; }
+      await new Promise(function (r) { setTimeout(r, 10); });
+    }
+    try { res.write('data: [DONE]\n\n'); res.end(); } catch (e) {}
+    return;
+  }
+
   if (!chain.length) {
     const waitMs = soonestResetMs();
     const mins = Math.max(1, Math.ceil(waitMs / 60000));
