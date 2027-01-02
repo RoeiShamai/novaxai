@@ -135,6 +135,13 @@
 #board tbody tr:hover td{background: rgba(255,255,255,.02)}
 
 @media (max-width: 820px){
+  /* the stacked cards must not inherit the desktop column widths */
+  #board .tbl{overflow-x: visible}
+  #board .tbl table, #board .tbl.users table, #board .tbl.gifts table{min-width: 0; table-layout: auto}
+  #board .tbl td{overflow: visible; text-overflow: clip; white-space: normal}
+  #board .mail{white-space: normal; overflow: visible; text-overflow: clip}
+  #board .tbl.users td[data-label="דוא״ל"]{white-space: normal}
+  #board .tbl th{width: auto !important}
   #board table, #board thead, #board tbody, #board tr, #board td{display: block; width: 100%}
   #board thead{display: none}
   #board tbody tr{
@@ -145,13 +152,20 @@
     background: var(--card);
   }
   #board tbody td{
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    justify-content: space-between;
+    display: block;
+    text-align: start;
     border-bottom: 1px dashed var(--line);
-    padding: 9px 12px;
+    padding: 10px 12px;
+    white-space: normal;
   }
+  #board tbody td:before{
+    display: block;
+    margin-bottom: 3px;
+    font-size: 11px;
+    letter-spacing: .04em;
+  }
+  #board tbody td > *{display: inline-block}
+  #board tbody td .plan-edit{display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px}
   #board tbody tr td:last-child{border-bottom: 0}
   #board tbody td:before{
     content: attr(data-label);
@@ -317,3 +331,6 @@
 #board .tbl.gifts th:nth-child(4){width: 16%}
 #board .tbl.gifts th:nth-child(5){width: 14%}
 #board .tbl.gifts th:nth-child(6){width: 16%}
+
+/* keep the usage bars in the site palette instead of the browser green */
+#board progress{accent-color: var(--fg)}
