@@ -9,19 +9,17 @@ input,select,textarea{border-radius:12px;border-color:var(--edge)}
 .card,article{border-color:var(--line)}
 ::selection{background:var(--accent);color:#111}
 @media(hover:hover) and (pointer:fine){
- body.nx-cur,body.nx-cur a,body.nx-cur button,body.nx-cur summary,body.nx-cur label{cursor:none}
- .cur-dot,.cur-ring{position:fixed;inset-block-start:0;inset-inline-start:0;z-index:9999;pointer-events:none;border-radius:50%;transform:translate3d(-50%,-50%,0);will-change:transform}
- .cur-dot{inline-size:6px;block-size:6px;background:var(--fg);transition:opacity var(--dur-micro) linear}
- .cur-ring{inline-size:34px;block-size:34px;border:1px solid var(--fg);opacity:.5;transition:inline-size var(--dur-micro) var(--ease-out),block-size var(--dur-micro) var(--ease-out),opacity var(--dur-micro) linear,background-color var(--dur-micro) linear}
- body.cur-hot .cur-ring{inline-size:54px;block-size:54px;background:color-mix(in srgb,var(--accent) 26%,transparent);opacity:.9;border-color:var(--accent)}
- body.cur-hot .cur-dot{opacity:0}
+ /* The pointer is only ever replaced once the custom one has been drawn and
+   positioned. Until then, and whenever the mouse leaves the window, the normal
+   system pointer stays visible, so a visitor can never lose the pointer. */
+ .cur-dot,.cur-ring{position:fixed;left:0;top:0;right:auto;bottom:auto;z-index:9999;pointer-events:none;border-radius:50%;
+  transform:translate3d(-200px,-200px,0);opacity:0;will-change:transform}
+ .cur-dot{inline-size:6px;block-size:6px;background:var(--fg)}
+ .cur-ring{inline-size:34px;block-size:34px;border:1px solid var(--fg)}
+ body.nx-cur-on,body.nx-cur-on a,body.nx-cur-on button,body.nx-cur-on summary,body.nx-cur-on label,
+ body.nx-cur-on input,body.nx-cur-on textarea,body.nx-cur-on select{cursor:none}
+ body.nx-cur-on .cur-dot{opacity:1}
+ body.nx-cur-on .cur-ring{opacity:.5}
+ body.nx-cur-on.cur-hot .cur-ring{inline-size:54px;block-size:54px;background:color-mix(in srgb,var(--accent) 26%,transparent);opacity:.9;border-color:var(--accent);transition:inline-size var(--dur-micro) var(--ease-out),block-size var(--dur-micro) var(--ease-out),background-color var(--dur-micro) linear,border-color var(--dur-micro) linear}
+ body.nx-cur-on.cur-hot .cur-dot{opacity:0}
 }
-/* footer: follow the page tokens instead of a fixed black block */
-body .nx-foot{background:var(--bg);color:var(--fg);border-top:1px solid var(--line);margin-top:clamp(48px,6vw,88px)}
-body .nx-brand .brand{color:var(--fg)}
-body .nx-brand .brand b{background:var(--solid);color:var(--inverse);border-radius:8px}
-body .nx-tag,body .nx-cols h4,body .nx-bottom{color:var(--muted)}
-body .nx-cols a{color:var(--fg);opacity:.9}
-body .nx-cols a:hover{opacity:1}
-body .nx-line{background:var(--line)}
-body .nx-wrap{padding:clamp(40px,5vw,64px) 24px 24px}

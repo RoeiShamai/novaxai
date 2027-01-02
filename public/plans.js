@@ -2,12 +2,13 @@
 (function () {
   'use strict';
 
-  var THEME_KEY = 'novaxai.theme';
+  var THEME_KEY = 'novax.theme';
+  var THEME_KEY_OLD = 'novaxai.theme';
 
   /* ---------- theme ---------- */
   function applyTheme() {
     var saved = null;
-    try { saved = localStorage.getItem(THEME_KEY); } catch (e) {}
+    try { saved = localStorage.getItem(THEME_KEY) || localStorage.getItem(THEME_KEY_OLD); } catch (e) {}
     if (saved === 'light' || saved === 'dark') {
       document.documentElement.setAttribute('data-theme', saved);
     }
@@ -20,7 +21,7 @@
   function toggleTheme() {
     var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', next);
-    try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+    try { localStorage.setItem(THEME_KEY, next); localStorage.setItem(THEME_KEY_OLD, next); } catch (e) {}
     syncThemeMeta();
   }
   applyTheme();
