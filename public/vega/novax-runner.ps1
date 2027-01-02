@@ -99,8 +99,24 @@ function EnsureRuntime {
     $cand = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
     if (Test-Path $cand) { $exe = $cand }
   }
+  # Keep the model in memory. Ollama unloads it after a few idle minutes by
+  # default, and the next visitor then waits for a 7.5 GB reload - which is what
+  # made a working machine look like it was hanging.
+  $env:OLLAMA_KEEP_ALIVE = "-1"
   try { Start-Process -FilePath $exe -ArgumentList "serve" -WindowStyle Hidden } catch { Log ("cannot start runtime: " + $_.Exception.Message) }
   Start-Sleep -Seconds 8
+}
+
+# Load the model before anyone asks a question, so the first real visitor gets a
+# normal answer instead of a cold start.
+function WarmModel {
+  try {
+    $payload = @{ model = $Model; stream = $false; messages = @(@{ role = "user"; content = "ok" }); options = @{ num_predict = 1 } } | ConvertTo-Json -Depth 6 -Compress
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $null = Invoke-WebRequest -Uri "http://127.0.0.1:11500/v1/chat/completions" -Method Post -Body $payload -ContentType "application/json" -Headers @{ Authorization = ("Bearer " + $Token) } -TimeoutSec 300 -UseBasicParsing
+    $sw.Stop()
+    Log ("model warm in " + [int]$sw.Elapsed.TotalSeconds + "s")
+  } catch { Log ("warm-up failed: " + $_.Exception.Message) }
 }
 
 function EnsureProxy {
@@ -300,6 +316,9 @@ try {
                 Save-State "connected" ""
                 Log "connected"
                 $announced = $true
+                # Load the model now, in the background, so the first visitor
+                # does not pay for the cold start.
+                WarmModel
               }
             }
             $lastBeat = Get-Date

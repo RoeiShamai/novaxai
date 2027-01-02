@@ -561,6 +561,9 @@ const engineCooldown = new Map(); // engine id -> timestamp to try it again
 // waits on a dead endpoint: when the probe fails the engine simply drops out of
 // the chain and the request falls through to the next one.
 const LOCAL_PROBE = { at: 0, ok: false, checking: false, id: 'vega', code: 0, error: '' };
+// What the last real chat through the home engine cost, so "it hangs" can be
+// answered with numbers instead of a guess.
+const VEGA_LAST = { at: 0, firstMs: 0, totalMs: 0, ok: false, note: '' };
 
 async function probeLocal(engine) {
   if (!engine || LOCAL_PROBE.checking) return;
@@ -729,6 +732,7 @@ const mem = {
   gifts: [],
   giftSeq: 1,
   redemptions: new Set(),
+  chats: new Map(),
   seq: 1
 };
 
@@ -796,7 +800,20 @@ const SCHEMA = [
      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
      PRIMARY KEY (gift_id, user_id)
-   )`
+   )`,
+  // Chats belong to the account, not to one browser: the same conversation is
+  // visible on the phone and on the PC. The whole thread lives in one row, so a
+  // sync is one upsert and one read.
+  `CREATE TABLE IF NOT EXISTS chats (
+     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     chat_id TEXT NOT NULL,
+     title TEXT NOT NULL DEFAULT '',
+     messages JSONB NOT NULL DEFAULT '[]'::jsonb,
+     deleted BOOLEAN NOT NULL DEFAULT false,
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     PRIMARY KEY (user_id, chat_id)
+   )`,
+  `CREATE INDEX IF NOT EXISTS chats_user_updated_idx ON chats(user_id, updated_at)`
 ];
 
 const db = {
@@ -1016,6 +1033,60 @@ const db = {
     const next = (mem.usage.get(key) || 0) + 1;
     mem.usage.set(key, next);
     return next;
+  },
+
+  // Merge what a device sends up, then hand back everything that changed since
+  // the caller's cursor. Last write wins per chat, and the client unions the
+  // messages, so two devices editing one chat never drop a message.
+  async syncChats(userId, incoming, since) {
+    const rows = Array.isArray(incoming) ? incoming : [];
+    const sinceDate = since ? new Date(since) : null;
+    const sinceOk = sinceDate && !isNaN(sinceDate.getTime()) ? sinceDate : null;
+    if (this.mode === 'postgres') {
+      for (const c of rows) {
+        const when = new Date(c.updatedAt);
+        if (isNaN(when.getTime())) continue;
+        await this.pool.query(
+          `INSERT INTO chats (user_id, chat_id, title, messages, deleted, updated_at)
+           VALUES ($1, $2, $3, $4::jsonb, $5, $6)
+           ON CONFLICT (user_id, chat_id) DO UPDATE
+             SET title = EXCLUDED.title, messages = EXCLUDED.messages,
+                 deleted = EXCLUDED.deleted, updated_at = EXCLUDED.updated_at
+           WHERE chats.updated_at < EXCLUDED.updated_at`,
+          [userId, String(c.id), String(c.title || '').slice(0, 200), JSON.stringify(c.messages || []), Boolean(c.deleted), when.toISOString()]
+        );
+      }
+      const r = sinceOk
+        ? await this.pool.query(
+            'SELECT chat_id, title, messages, deleted, updated_at FROM chats WHERE user_id = $1 AND updated_at > $2 ORDER BY updated_at ASC LIMIT 500',
+            [userId, sinceOk.toISOString()])
+        : await this.pool.query(
+            'SELECT chat_id, title, messages, deleted, updated_at FROM chats WHERE user_id = $1 ORDER BY updated_at ASC LIMIT 500',
+            [userId]);
+      return r.rows.map(function (row) {
+        return { id: row.chat_id, title: row.title, messages: row.messages || [], deleted: row.deleted, updatedAt: new Date(row.updated_at).toISOString() };
+      });
+    }
+    for (const c of rows) {
+      const when = new Date(c.updatedAt);
+      if (isNaN(when.getTime())) continue;
+      const key = userId + ':' + String(c.id);
+      const prev = mem.chats.get(key);
+      if (prev && new Date(prev.updatedAt) >= when) continue;
+      mem.chats.set(key, {
+        id: String(c.id), title: String(c.title || '').slice(0, 200),
+        messages: Array.isArray(c.messages) ? c.messages : [],
+        deleted: Boolean(c.deleted), updatedAt: when.toISOString()
+      });
+    }
+    const out = [];
+    for (const [key, c] of mem.chats) {
+      if (!key.startsWith(userId + ':')) continue;
+      if (sinceOk && new Date(c.updatedAt) <= sinceOk) continue;
+      out.push(c);
+    }
+    out.sort(function (a, b) { return new Date(a.updatedAt) - new Date(b.updatedAt); });
+    return out.slice(0, 500);
   },
 
   async getSettings() {
@@ -1817,6 +1888,19 @@ async function handleChat(req, res) {
   let engine = null;
   let lastStatus = 0;
 
+  // A cold home engine can spend a while loading its model before the first
+  // token. Send the headers now and a comment every few seconds, so the browser
+  // keeps the connection open and the page can say "working" instead of dying.
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no'
+  });
+  res.write(': open\n\n');
+  const ping = setInterval(function () { try { res.write(': waiting\n\n'); } catch (e) {} }, 5000);
+  const chatStartedAt = Date.now();
+
   for (const candidate of chain) {
     // Two attempts per engine: a provider 5xx or a dropped connection is often
     // transient, and a visitor should not see a failure for one bad round trip.
@@ -1834,10 +1918,14 @@ async function handleChat(req, res) {
         // A stalled engine must never hold a visitor for a minute and a half.
         // The home machine gets a little longer than the cloud because a cold
         // model can take a moment to load, but not 90 seconds.
+        // A cold model on a 3060 needs tens of seconds to load before it writes
+        // anything. Cutting that at 25 seconds is what made a working machine
+        // look broken.
         const waitMs = isLocal
-          ? Number(process.env.LOCAL_FIRST_BYTE_MS || 25000)
+          ? Number(process.env.LOCAL_FIRST_BYTE_MS || 90000)
           : Number(process.env.ENGINE_FIRST_BYTE_MS || 18000);
         const firstByte = setTimeout(relay, waitMs);
+        const attemptAt = Date.now();
         let r;
         try {
           r = await callEngine(candidate, sendMessages.slice(-(profile.history || 20)), attemptCtrl.signal, systemPrompt);
@@ -1845,6 +1933,14 @@ async function handleChat(req, res) {
           clearTimeout(firstByte);
           controller.signal.removeEventListener('abort', relay);
         }
+        const tookMs = Date.now() - attemptAt;
+        if (candidate.id === 'vega') {
+          VEGA_LAST.at = Date.now();
+          VEGA_LAST.firstMs = tookMs;
+          VEGA_LAST.ok = Boolean(r.ok);
+          VEGA_LAST.note = r.ok ? '' : 'http ' + r.status;
+        }
+        console.log('[engine] ' + candidate.id + ' answered in ' + tookMs + 'ms' + (r.ok ? '' : ' (status ' + r.status + ')'));
         lastStatus = r.status;
         if (r.ok) {
           upstream = r;
@@ -1881,13 +1977,23 @@ async function handleChat(req, res) {
 
   if (!upstream || !engine) {
     clearTimeout(timeout);
+    clearInterval(ping);
     const busy = lastStatus === 429;
-    sendJson(res, busy ? 429 : 502, {
-      error: busy ? 'rate_limited' : 'upstream_error',
-      message: busy
-        ? 'המכסה היומית נגמרה או שהשירות עמוס. נסו שוב מאוחר יותר.'
-        : 'השירות לא הצליח לענות. נסו שוב בעוד רגע.'
-    });
+    if (chain.some(function (e) { return e.id === 'vega'; })) {
+      VEGA_LAST.at = Date.now();
+      VEGA_LAST.ok = false;
+      VEGA_LAST.note = 'no answer within ' + Math.round(Number(process.env.LOCAL_FIRST_BYTE_MS || 90000) / 1000) + 's';
+    }
+    try {
+      res.write('data: ' + JSON.stringify({
+        error: busy ? 'rate_limited' : 'upstream_error',
+        message: busy
+          ? 'המכסה היומית נגמרה או שהשירות עמוס. נסו שוב מאוחר יותר.'
+          : 'המנוע לא הספיק לענות. נסו שוב בעוד רגע.'
+      }) + '\n\n');
+      res.write('data: [DONE]\n\n');
+      res.end();
+    } catch (e) {}
     return;
   }
 
@@ -1907,13 +2013,8 @@ async function handleChat(req, res) {
   engineState(engine.id).count += 1;
   console.log('answer served by ' + engine.id + ' (' + engine.tier + ')' + (user ? ' user ' + user.id : ' guest'));
 
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache, no-transform',
-    'Connection': 'keep-alive',
-    'X-Accel-Buffering': 'no'
-  });
-  res.write(': open\n\n');
+  clearInterval(ping);
+  if (engine && engine.id === 'vega') { VEGA_LAST.totalMs = Date.now() - chatStartedAt; }
   if (searchSources.length) {
     try { res.write('data: ' + JSON.stringify({ sources: searchSources }) + '\n\n'); } catch (e) {}
   }
@@ -2021,6 +2122,7 @@ async function handleChat(req, res) {
     }
   } finally {
     clearTimeout(timeout);
+    clearInterval(ping);
     if (capHit) {
       try {
         res.write('data: ' + JSON.stringify({ t: '\n\n(התשובה ארוכה מאוד. כתוב ״המשך״ ואמשיך מאותה נקודה.)' }) + '\n\n');
@@ -2713,7 +2815,12 @@ async function handle(req, res) {
       },
       // how many answers this home engine has served since the server started,
       // so a chat can be confirmed to have come from it
-      served: engineState('vega').count
+      served: engineState('vega').count,
+      lastChat: VEGA_LAST.at ? {
+        ageSeconds: Math.round((Date.now() - VEGA_LAST.at) / 1000),
+        firstMs: VEGA_LAST.firstMs, totalMs: VEGA_LAST.totalMs,
+        ok: VEGA_LAST.ok, note: VEGA_LAST.note
+      } : null
     });
     return;
   }
@@ -2793,6 +2900,50 @@ async function handle(req, res) {
       authed: state.authed,
       user: state.user
     });
+    return;
+  }
+
+  // Chats are stored per account so a conversation made on the PC shows up on
+  // the phone. Every read and write is scoped to the signed-in user; a chat id
+  // that belongs to someone else simply does not exist here.
+  if (pathOnly === '/api/chats/sync' && req.method === 'POST') {
+    const user = await currentUser(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'signin_required', message: 'צריך להתחבר כדי לשמור שיחות בחשבון.' });
+      return;
+    }
+    let body = null;
+    try { body = await readJson(req); } catch (e) { body = null; }
+    const clean = [];
+    const incoming = body && Array.isArray(body.chats) ? body.chats.slice(0, 100) : [];
+    for (const c of incoming) {
+      if (!c || typeof c.id !== 'string' || !c.id) continue;
+      const msgs = Array.isArray(c.messages) ? c.messages.slice(-400).map(function (m) {
+        const out = {
+          id: String((m && m.id) || ''),
+          role: m && m.role === 'user' ? 'user' : 'assistant',
+          content: String((m && m.content) || '').slice(0, 20000)
+        };
+        if (m && m.at) out.at = Number(m.at) || 0;
+        if (m && m.attachment) out.attachment = String(m.attachment).slice(0, 200);
+        if (m && m.prompt) out.prompt = String(m.prompt).slice(0, 2000);
+        return out;
+      }) : [];
+      clean.push({
+        id: c.id.slice(0, 80),
+        title: String(c.title || '').slice(0, 200),
+        messages: msgs,
+        deleted: Boolean(c.deleted),
+        updatedAt: c.updatedAt || new Date().toISOString()
+      });
+    }
+    try {
+      const chats = await db.syncChats(user.id, clean, body && body.since);
+      sendJson(res, 200, { now: new Date().toISOString(), chats: chats });
+    } catch (e) {
+      console.error('[chats] sync failed: ' + (e && e.message));
+      sendJson(res, 500, { error: 'sync_failed', message: 'שמירת השיחות נכשלה כרגע.' });
+    }
     return;
   }
 

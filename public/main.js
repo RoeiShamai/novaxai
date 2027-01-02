@@ -303,6 +303,67 @@ async function archive(email){
 if(page==='app'){
  const desktop=matchMedia('(min-width:1024px)'),drawer=$('#drawer'),thread=$('#thread'),scroll=$('#scroll'),input=$('textarea'),notice=$('#notice'),options=$('#options'),file=$('[type=file]'),engine=$('#engine'),avatar=$('#avatar'),menu=$('#userMenu'),searchBtn=$('#search');
  let store={items:[],save(){}},active=null,selected='',available=[],running=null,stopped=false,attached=null,reading=false,usage={},ready=false,follow=true,quota='',canUpgrade=true;
+// ---- Chats belong to the account ------------------------------------------
+// The browser keeps a local copy so the list is there instantly and offline,
+// and the server copy is what makes the same conversation appear on every
+// device. One endpoint does both directions: send what changed here, get back
+// everything that changed elsewhere.
+let chatSync={email:'',busy:false,cursor:'',timer:0,failed:false,queue:[]};
+function chatStamp(){return new Date().toISOString()}
+function slimChat(c){
+ return {id:c.id,title:c.title||'',deleted:Boolean(c.deleted),updatedAt:c.updatedAt||chatStamp(),
+  messages:(c.messages||[]).map(m=>({id:m.id||'',role:m.role,content:m.content||'',at:m.at||0,attachment:m.attachment||'',prompt:m.prompt||''}))}
+}
+function mergeChat(local,remote){
+ let added=false;
+ const have=new Set((local.messages||[]).map(m=>m.id||('x'+m.role+(m.content||'').slice(0,40))));
+ (remote.messages||[]).forEach(m=>{
+  const key=m.id||('x'+m.role+(m.content||'').slice(0,40));
+  if(have.has(key))return;have.add(key);(local.messages=local.messages||[]).push(m);added=true;
+ });
+ if(remote.deleted)local.deleted=true;
+ if(remote.title&&!local.title)local.title=remote.title;
+ if(!local.updatedAt||new Date(remote.updatedAt)>new Date(local.updatedAt))local.updatedAt=remote.updatedAt;
+ return added;
+}
+async function syncChats(){
+ if(!chatSync.email||chatSync.busy)return;
+ chatSync.busy=true;
+ try{
+  // A deleted chat is gone from the list, so its tombstone travels in a queue of
+  // its own until the server has it.
+  const outgoing=store.items.filter(c=>c.dirty).map(slimChat).concat(chatSync.queue);
+  const r=await fetch('/api/chats/sync',{method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({since:chatSync.cursor||null,chats:outgoing})});
+  if(!r.ok)throw new Error('sync '+r.status);
+  const j=await r.json();
+  chatSync.cursor=j.now||chatStamp();chatSync.failed=false;
+  chatSync.queue=[];
+  store.items.forEach(c=>{if(c.dirty)c.dirty=false});
+  let touchedActive=false,changed=false;
+  (j.chats||[]).forEach(rc=>{
+   let local=store.items.find(x=>x.id===rc.id);
+   if(!local){local={id:rc.id,title:rc.title,messages:[],updatedAt:rc.updatedAt,deleted:Boolean(rc.deleted)};mergeChat(local,rc);store.items.unshift(local);changed=true;if(active===local)touchedActive=true;return}
+   const added=mergeChat(local,rc);
+   if(added||rc.deleted)changed=true;
+   if(active===local&&added)touchedActive=true;
+  });
+  store.items=store.items.filter(c=>!c.deleted);
+  if(changed){try{store.save(store.items)}catch{}historyList()}
+  if(touchedActive&&active)renderThread(active);
+ }catch(e){chatSync.failed=true}
+ finally{chatSync.busy=false}
+}
+function startChatSync(email){
+ chatSync.email=email;
+ chatSync.cursor=pref('chatsSync')||'';
+ const tick=()=>{try{const c=chatSync.cursor;if(c)pref('chatsSync',c)}catch{};syncChats()};
+ chatSync.timer=setInterval(()=>{if(document.visibilityState==='visible')tick()},4000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick()});
+ window.addEventListener('focus',tick);window.addEventListener('online',tick);
+ syncChats();
+}
+
  let searchOn=pref('search')==='1',sources=[];
  function popup(btn,box,open){box.hidden=!open;btn.setAttribute('aria-expanded',open)}
  function dismiss(){popup(engine,options,false);popup(avatar,menu,false)}
@@ -407,6 +468,7 @@ if(page==='app'){
   finally{reading=false;file.value='';controls()}
  };
  function historyList(){
+  store.items=store.items.filter(c=>!c.deleted);
   $('#history').innerHTML=store.items.map((item,i)=>'<div class="row '+(item===active?'active':'')+'"><button value="'+i+'">'+esc(item.title)+'</button><button class="icon" value="'+i+'" aria-label="מחיקת שיחה">'+icon('close')+'</button></div>').join('')||'<small>אין שיחות קודמות.</small>'
  }
  function add(turn){
@@ -423,6 +485,9 @@ if(page==='app'){
  function bottom(){if(follow)scroll.scrollTop=scroll.scrollHeight}
  scroll.addEventListener('scroll',()=>follow=scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<36);
  function empty(){ $('#empty').hidden=$('#hint').hidden=!!thread.childElementCount }
+ function renderThread(item){
+  thread.replaceChildren();(item?.messages||[]).forEach(add);empty();follow=true;bottom()
+ }
  function choose(item){
   if(running||reading){toast('צריך להמתין לסיום או לעצור את התשובה.');return}
   active=item;pref('last',item?.id||'');thread.replaceChildren();item?.messages.forEach(add);
@@ -434,10 +499,13 @@ if(page==='app'){
   const b=e.target.closest('button');if(!b||running||reading)return;
   const item=store.items[Number(b.value)];
   if(!b.classList.contains('icon'))return choose(item);
-  const yes=await askConfirm({title:'למחוק את השיחה?',body:'השיחה תימחק מהמכשיר הזה ולא ניתן יהיה לשחזר אותה.',confirmLabel:'מחיקה',cancelLabel:'ביטול'});
+  const yes=await askConfirm({title:'למחוק את השיחה?',body:'השיחה תימחק מכל המכשירים שבהם החשבון מחובר, ולא ניתן יהיה לשחזר אותה.',confirmLabel:'מחיקה',cancelLabel:'ביטול'});
   if(yes){
-   store.items=store.items.filter(t=>t!==item);store.save(store.items);
-   if(active===item)choose(null);else historyList()
+   item.deleted=true;item.updatedAt=chatStamp();item.dirty=true;
+   chatSync.queue.push(slimChat(item));
+   store.items=store.items.filter(t=>t!==item);try{store.save(store.items)}catch{}
+   if(active===item)choose(null);else historyList();
+   syncChats()
   }
  };
  $$('#ideas button').forEach(b=>b.onclick=()=>{input.value=b.textContent+' ';resize();input.focus()});
@@ -447,10 +515,11 @@ if(page==='app'){
   catch{toast('לא ניתן להעתיק כרגע.')}
  };
  function save(user,answer,title){
-  if(!active)active={id:Date.now().toString(36),title:title.slice(0,64),messages:[]};
+  if(!active)active={id:Date.now().toString(36),title:title.slice(0,64),messages:[],updatedAt:chatStamp()};
   active.messages.push(user,answer);
+  active.updatedAt=chatStamp();active.dirty=true;
   store.items=[active,...store.items.filter(t=>t!==active)];
-  store.save(store.items);pref('last',active.id);historyList()
+  store.save(store.items);pref('last',active.id);historyList();syncChats()
  }
  function actionsFor(el,getText){
   if(!el||el.nextElementSibling&&el.nextElementSibling.classList.contains('answer-actions'))return;
@@ -494,7 +563,8 @@ if(page==='app'){
   if(!ready||running||reading||usage.remaining===0||(!input.value.trim()&&!attached))return;
   const original=input.value,content=(attached?.prefix||'')+original||(attached?.dataUrl?'מה יש בתמונה?':'');
   if(content.length>24000){notice.textContent='ההודעה והקובץ יחד חורגים ממגבלת התווים. קצרו את הטקסט ונסו שוב.';return}
-  const user={role:'user',content},answer={role:'assistant',content:''};
+  const stamp=Date.now(),tag=stamp.toString(36)+Math.random().toString(36).slice(2,7);
+  const user={role:'user',content,id:'u'+tag,at:stamp},answer={role:'assistant',content:'',id:'a'+tag,at:stamp};
   if(attached)Object.assign(user,{attachment:attached.name,prompt:original});
   const body={messages:[...(active?.messages||[]),user].slice(-20).map(({role,content})=>({role,content:content.slice(0,24000)}))};
   if(selected)body.engine=selected;
@@ -508,7 +578,7 @@ if(page==='app'){
   let frame=0,complete=false,timedOut=false,gotToken=false;
   function update(){frame=0;reply.innerHTML=markdown(answer.content);bottom()}
   // A stalled engine must not leave the page sitting on the cursor forever.
-  const guard=setTimeout(()=>{if(!gotToken){timedOut=true;try{running&&running.abort()}catch(e){}}},60000);
+  const guard=setTimeout(()=>{if(!gotToken){timedOut=true;try{running&&running.abort()}catch(e){}}},150000);
   try{
    await api('/api/chat',body,reader=>stream(reader,t=>{if(!gotToken){gotToken=true;reply.classList.add('streaming')}clearTimeout(guard);answer.content+=t;if(!frame)frame=requestAnimationFrame(update)},item=>{if(item&&item.sources)sources=item.sources}),running);
    if(!answer.content.trim())throw new ApiError(0,{message:'לא התקבלה תשובה. נסו שוב.'});
@@ -551,6 +621,18 @@ if(page==='app'){
    usage=me.usage||{};meters();
    const loading=Promise.all([status(),engines()]);
    try{store=await archive(u.email)}catch{toast('שמירת שיחות לא זמינה כרגע.')}
+   // Chats saved before this existed have no ids and live only here. Give them
+   // ids and mark them for upload, so the first sign-in carries them into the
+   // account instead of losing them.
+   store.items.forEach(c=>{
+    if(!c.updatedAt)c.updatedAt=chatStamp();
+    (c.messages||[]).forEach((m,i)=>{
+     if(!m.id)m.id='legacy'+i+Math.random().toString(36).slice(2,6);
+     if(!m.at)m.at=new Date(c.updatedAt).getTime()||Date.now();
+    });
+    if(!pref('chatsSync'))c.dirty=true;
+   });
+   startChatSync(u.email);
    await loading;ready=true;choose(store.items.find(t=>t.id===pref('last'))||null)
   }catch(e){retry(notice,e,init);$('#who').textContent=$('#history').textContent=$('#meter').textContent='—'}
  }
