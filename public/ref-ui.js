@@ -34,7 +34,7 @@
         try{
           var anim=document.documentElement.animate(
             {clipPath:['circle(0px at '+cx+'px '+cy+'px)','circle('+maxR+'px at '+cx+'px '+cy+'px)']},
-            {duration:520,easing:'cubic-bezier(.22,1,.36,1)',pseudoElement:'::view-transition-new(root)'}
+            {duration:820,easing:'cubic-bezier(.65,0,.35,1)',pseudoElement:'::view-transition-new(root)',fill:'both'}
           );
           if(anim&&anim.finished)anim.finished.catch(function(){});
         }catch(err){}
