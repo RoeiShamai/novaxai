@@ -1212,6 +1212,16 @@ function isAdmin(user) {
   return ADMIN_EMAILS.indexOf(String(user.email).toLowerCase()) !== -1;
 }
 
+// The owner's own account is never limited by the site's message quota, whether
+// or not the server's ADMIN_EMAILS happens to list it. Access to the panel is
+// still decided by isAdmin alone.
+const OWNER_EMAILS = String(process.env.OWNER_EMAILS || 'roeishamai@gmail.com')
+  .split(',').map(function (v) { return v.trim().toLowerCase(); }).filter(Boolean);
+function isOwner(user) {
+  if (!user || !user.email) return false;
+  return OWNER_EMAILS.indexOf(String(user.email).toLowerCase()) !== -1;
+}
+
 // Settings are read on every request, so they are cached briefly to keep the
 // chat path free of an extra database round trip.
 const settingsCache = { at: 0, data: {}, ttl: 5000 };
@@ -1386,8 +1396,8 @@ async function limitState(req, user) {
       authed: true,
       user: { name: user.name, email: user.email, plan: user.plan, planName: plan.name }
     };
-    // Admin accounts are exempt from every site-side quota and credit limit.
-    if (isAdmin(user)) {
+    // Admin and owner accounts are exempt from every site-side quota and credit limit.
+    if (isAdmin(user) || isOwner(user)) {
       return Object.assign(base, {
         mode: plan.credits ? 'credits' : 'messages',
         unlimited: true,
