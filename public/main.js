@@ -441,7 +441,6 @@ if(page==='app'){
   running=new AbortController();stopped=false;dismiss();notice.textContent='';input.value='';sources=[];
   resize();
   const question=add(user),reply=add(answer);
-  reply.classList.add('streaming');
   reply.innerHTML='<span class="thinking" role="status"><i></i><i></i><i></i><em>'+(searchOn?'בודק באינטרנט…':'חושב…')+'</em></span>';
   empty();follow=true;bottom();
   let frame=0,complete=false,timedOut=false,gotToken=false;
@@ -449,7 +448,7 @@ if(page==='app'){
   // A stalled engine must not leave the page sitting on the cursor forever.
   const guard=setTimeout(()=>{if(!gotToken){timedOut=true;try{running&&running.abort()}catch(e){}}},45000);
   try{
-   await api('/api/chat',body,reader=>stream(reader,t=>{gotToken=true;clearTimeout(guard);answer.content+=t;if(!frame)frame=requestAnimationFrame(update)},item=>{if(item&&item.sources)sources=item.sources}),running);
+   await api('/api/chat',body,reader=>stream(reader,t=>{if(!gotToken){gotToken=true;reply.classList.add('streaming')}clearTimeout(guard);answer.content+=t;if(!frame)frame=requestAnimationFrame(update)},item=>{if(item&&item.sources)sources=item.sources}),running);
    if(!answer.content.trim())throw new ApiError(0,{message:'לא התקבלה תשובה. נסו שוב.'});
    complete=true
   }catch(e){
