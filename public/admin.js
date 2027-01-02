@@ -10,10 +10,10 @@ function table(headers,rows){
  return rows.length?'<table><thead><tr>'+headers.map((h,i)=>'<th class="'+(i===1?'email':'')+'">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((v,i)=>'<td data-label="'+headers[i]+'">'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>':'<p>אין תוצאות להצגה.</p>'
 }
 function users(){
- $('#people').innerHTML=table(['שם','דוא״ל','חבילה','שימוש היום','הצטרפות','כניסה אחרונה','פעולות'],state.users.filter(u=>(u.name+' '+u.email).toLowerCase().includes(query.toLowerCase())).map(u=>[
- esc(u.name),ltr(u.email),'<span class="plan-edit"><select aria-label="חבילה עבור '+esc(u.name)+'" data-user="'+u.id+'">'+state.plans.map(p=>option(p,u.plan)).join('')+'</select><button class="save" data-save="'+u.id+'">שמירה</button></span>',ltr(num(u.today)),date(u.created_at),date(u.last_login_at),
+ $('#people').innerHTML='<div class="tbl users">'+table(['שם','דוא״ל','חבילה','שימוש היום','הצטרפות','כניסה אחרונה','פעולות'],state.users.filter(u=>(u.name+' '+u.email).toLowerCase().includes(query.toLowerCase())).map(u=>[
+ esc(u.name),'<span class="mail" title="'+esc(u.email)+'">'+ltr(u.email)+'</span>','<span class="plan-edit"><select aria-label="חבילה עבור '+esc(u.name)+'" data-user="'+u.id+'">'+state.plans.map(p=>option(p,u.plan)).join('')+'</select><button class="save" data-save="'+u.id+'">שמירה</button></span>',ltr(num(u.today)),date(u.created_at),date(u.last_login_at),
  '<button data-action="reset" value="'+u.id+'">איפוס מכסה</button><button data-action="delete" value="'+u.id+'">מחיקה</button>'
- ]))
+ ]))+'</div>'
 }
 function overview(){
  const day=v=>new Intl.DateTimeFormat('he-IL',{timeZone:'Asia/Jerusalem'}).format(v);
@@ -25,7 +25,7 @@ function engines(){
 }
 function promos(){
  return '<form class="row"><label>קוד<input dir="ltr" name="code" required pattern="[A-Z0-9\\-]{3,24}" title="אותיות לטיניות גדולות, ספרות ומקפים בלבד"></label><label>אחוז הנחה<input type="number" name="percentOff" min="1" max="100" required></label><label>חבילה<select name="plan"><option value="">כל החבילות</option>'+state.plans.filter(p=>p.id!=='free').map(p=>option(p)).join('')+'</select></label><label>מכסת שימושים<input name="maxUses" type="number" required min="1"></label><button class="btn primary">יצירה</button></form>'+
- table(['קוד','הנחה','חבילה','שימושים','מצב'],state.promos.map(p=>[ltr(p.code),ltr(num(p.percent_off)+'%'),p.plan?planName(p.plan):'כל החבילות',ltr(num(p.uses)+' / '+num(p.max_uses)),toggle('promo:'+p.id,p.active,p.code)]))
+ '<div class="tbl">'+table(['קוד','הנחה','חבילה','שימושים','מצב'],state.promos.map(p=>[ltr(p.code),ltr(num(p.percent_off)+'%'),p.plan?planName(p.plan):'כל החבילות',ltr(num(p.uses)+' / '+num(p.max_uses)),toggle('promo:'+p.id,p.active,p.code)]))+'</div>'
 }
 function gifts(){
  const paid=state.plans.filter(p=>p.id!=='free');
@@ -38,7 +38,7 @@ function gifts(){
   '<button data-copy="'+esc(g.code)+'">העתקה</button>'
  ]);
  return '<form class="row gift-form"><label>חבילה<select name="plan">'+paid.map(p=>option(p)).join('')+'</select></label><label>ימים<input type="number" name="days" value="30" min="1" max="3650" required></label><label>כמה קודים<input type="number" name="count" value="1" min="1" max="50" required></label><label>שימושים לכל קוד<input type="number" name="maxUses" value="1" min="1" max="1000" required></label><button class="btn primary">יצירת קודים</button></form>'+
- table(['קוד','חבילה','משך','שימושים','מצב',''],rows)
+ '<div class="tbl gifts">'+table(['קוד','חבילה','משך','שימושים','מצב',''],rows)+'</div>'
 }
 function render(){
  $('.management nav').innerHTML=tabs.map((t,i)=>'<button aria-pressed="'+(i===current)+'" value="'+i+'">'+t+'</button>').join('');

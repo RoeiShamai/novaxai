@@ -290,8 +290,30 @@
    per-cell label must never show. */
 @media (min-width: 821px){
   #board tbody td:before{content: none; display: none}
-  #board thead th:nth-child(5), #board tbody td:nth-child(5){display: none}
 }
-@media (min-width: 1100px){
-  #board thead th:nth-child(5), #board tbody td:nth-child(5){display: table-cell}
-}
+
+/* Tables are laid out on a fixed grid so a long cell can never ride over its
+   neighbour, and each one scrolls on its own if the window is too narrow. */
+#board .tbl{width: 100%; overflow-x: auto}
+#board .tbl table{table-layout: fixed; min-width: 100%}
+#board .tbl td{overflow: hidden; text-overflow: ellipsis}
+
+#board .tbl.users table{min-width: 900px}
+#board .tbl.users th:nth-child(1){width: 12%}
+#board .tbl.users th:nth-child(2){width: 26%}
+#board .tbl.users th:nth-child(3){width: 18%}
+#board .tbl.users th:nth-child(4){width: 8%}
+#board .tbl.users th:nth-child(5){width: 10%}
+#board .tbl.users th:nth-child(6){width: 10%}
+#board .tbl.users th:nth-child(7){width: 16%}
+#board .tbl.users td[data-label="דוא״ל"]{white-space: nowrap}
+#board .mail{display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+#board .tbl.users td:last-child{white-space: normal}
+
+#board .tbl.gifts table{min-width: 720px}
+#board .tbl.gifts th:nth-child(1){width: 26%}
+#board .tbl.gifts th:nth-child(2){width: 13%}
+#board .tbl.gifts th:nth-child(3){width: 15%}
+#board .tbl.gifts th:nth-child(4){width: 16%}
+#board .tbl.gifts th:nth-child(5){width: 14%}
+#board .tbl.gifts th:nth-child(6){width: 16%}
