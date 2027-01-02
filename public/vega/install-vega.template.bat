@@ -101,12 +101,31 @@ try { Start-Transcript -Path $logFile -Append | Out-Null } catch {}
 # must carry a valid code signature from that vendor. Anything else stops the
 # setup instead of running an unknown program.
 function Save-Vendor([string]$Url, [string]$Out, [string]$Vendor) {
-  $resp = Invoke-WebRequest -Uri $Url -OutFile $Out -UseBasicParsing -PassThru
-  $final = ""
-  try { $final = $resp.BaseResponse.ResponseUri.Host } catch { $final = "" }
-  if (-not $final) { try { $final = $resp.BaseResponse.RequestMessage.RequestUri.Host } catch { $final = "" } }
+  # curl ships with Windows 10 and 11 and writes straight to disk. Windows
+  # PowerShell's own download keeps the whole file in memory, which cannot hold
+  # a two gigabyte installer.
+  $curl = Join-Path $env:SystemRoot "System32\curl.exe"
+  if (-not (Test-Path $curl)) { $curl = "curl.exe" }
   $okHosts = @("ollama.com", "www.ollama.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+
+  # where does this address really lead? headers only, no body.
+  $head = ""
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try { $head = (& $curl -sIL -o NUL -w "%{url_effective}" $Url 2>$null | Out-String).Trim() } catch { $head = "" }
+  $ErrorActionPreference = $prev
+  $final = ""
+  try { $final = ([Uri]$head).Host } catch { $final = "" }
   if ($okHosts -notcontains $final) { throw ("Download came from an address we do not accept: " + $final) }
+
+  Say ("Downloading " + [IO.Path]::GetFileName($Out) + " ...")
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try { & $curl -L --fail --silent --show-error --retry 2 -o $Out $Url 2>$null } catch { }
+  $code = $LASTEXITCODE
+  $ErrorActionPreference = $prev
+  if ($code -ne 0 -or -not (Test-Path $Out)) { throw ("The download did not finish (" + $code + "). Check the connection and run this again.") }
+
   Unblock-File -Path $Out -ErrorAction SilentlyContinue
   $sig = Get-AuthenticodeSignature -FilePath $Out
   if ($sig.Status -ne "Valid") { throw ("The downloaded program is not properly signed (" + $sig.Status + ").") }
@@ -130,7 +149,7 @@ Ok "Old automatic start removed. Nothing will run by itself."
 # ---------------------------------------------------------------- 1. runtime
 $ollama = (Get-Command ollama -ErrorAction SilentlyContinue)
 if (-not $ollama) {
-  Say "Downloading the model runtime (about 2 GB)..."
+  Say "Downloading the model runtime (about 2 GB). This is the long part."
   $setup = "$Root\OllamaSetup.exe"
   Save-Vendor "https://ollama.com/download/OllamaSetup.exe" $setup "Ollama"
   Say "Installing it. If a window with an Install button appears, click Install."
@@ -185,7 +204,10 @@ $fallbacks = @("aya-expanse:8b", "qwen2.5:7b-instruct")
 $model = $null
 
 Say "Downloading the engine model. The first run pulls about 7.5 GB and can take a while."
-$pullCode = Invoke-Native $ollamaExe @("pull", $primary)
+$ErrorActionPreference = "Continue"
+& $ollamaExe pull $primary
+$pullCode = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
 if ($pullCode -eq 0 -and (Test-Model $primary)) {
   $model = $primary
   Ok "Engine model ready."
@@ -195,7 +217,10 @@ if ($pullCode -eq 0 -and (Test-Model $primary)) {
 if (-not $model) {
   foreach ($cand in $fallbacks) {
     Say "Downloading a compatible model..."
-    $candCode = Invoke-Native $ollamaExe @("pull", $cand)
+    $ErrorActionPreference = "Continue"
+    & $ollamaExe pull $cand
+    $candCode = $LASTEXITCODE
+    $ErrorActionPreference = "Stop"
     if ($candCode -eq 0 -and (Test-Model $cand)) { $model = $cand; Ok "Engine model ready."; break }
   }
 }
@@ -299,7 +324,7 @@ if (Test-Path $cf) {
   if ($old.Status -ne "Valid" -or $old.SignerCertificate.Subject -notmatch "Cloudflare") { Remove-Item $cf -Force -ErrorAction SilentlyContinue }
 }
 if (-not (Test-Path $cf)) {
-  Say "Downloading the tunnel helper..."
+  Say "Downloading the tunnel helper (about 56 MB)..."
   Save-Vendor "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" $cf "Cloudflare"
 }
 Ok "Tunnel helper ready."
