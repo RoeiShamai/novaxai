@@ -22,6 +22,7 @@ function Warn($m) { Write-Host "  $m" -ForegroundColor Yellow }
 # look for its state. state.json is written at every stage and read by
 # "novax status" and by the short window that starts it.
 function Save-State([string]$phase, [string]$message) {
+  if ($phase) { $script:phase = $phase }
   $o = [ordered]@{
     phase = $phase
     message = $message
@@ -37,6 +38,25 @@ function Save-State([string]$phase, [string]$message) {
 function Get-State {
   if (-not (Test-Path $statePath)) { return $null }
   try { return (Get-Content -Raw -Path $statePath | ConvertFrom-Json) } catch { return $null }
+}
+
+function Get-StateAge {
+  $st = Get-State
+  if (-not $st -or -not $st.at) { return $null }
+  try { return ((Get-Date) - [datetime]::ParseExact($st.at, "s", $null)).TotalSeconds } catch { return $null }
+}
+
+# A pid in state.json is not proof of life: the process can be gone, or frozen
+# by sleep and left behind. The heartbeat decides, and every caller asks here so
+# "novax status" and "novax" can never disagree.
+function Get-AlivePid {
+  $st = Get-State
+  if (-not $st -or -not $st.pid) { return $null }
+  if ($st.phase -eq "stopped" -or $st.phase -eq "error") { return $null }
+  if (-not (Get-Process -Id $st.pid -ErrorAction SilentlyContinue)) { return $null }
+  $age = Get-StateAge
+  if ($null -ne $age -and $age -gt 240) { return $null }
+  return [int]$st.pid
 }
 
 function Get-Ours {
@@ -102,11 +122,8 @@ if ($Action -match "^(status|state)$") {
   try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 -UseBasicParsing; $rt = $true } catch {}
   $tun = @(Get-Ours | Where-Object { $_.CommandLine -and $_.CommandLine -like "*cloudflared*" }).Count -gt 0
   $st = Get-State
-  $alive = $false
-  if ($st -and $st.pid) {
-    $alive = @(Get-Process -Id $st.pid -ErrorAction SilentlyContinue).Count -gt 0
-  }
-  if ($alive) { Ok ("Background: running since " + $st.at) } else { Warn "Background: not running" }
+  $alivePid = Get-AlivePid
+  if ($alivePid) { Ok ("Background: running since " + $st.at) } else { Warn "Background: not running" }
   if ($rt) { Ok "Model runtime: up" } else { Warn "Model runtime: not answering" }
   if (ProxyUp) { Ok "Local gate: up" } else { Warn "Local gate: not answering" }
   if ($tun) { Ok "Tunnel: running" } else { Warn "Tunnel: not running" }
@@ -126,12 +143,20 @@ if ($Action -notmatch "^(worker|run)$") {
     Stop-Everything
     Start-Sleep -Seconds 1
   }
-  $running = @(Get-Ours | Where-Object { $_.CommandLine -and $_.CommandLine -like "*$Root\novax.ps1*" })
-  if ($running.Count -gt 0) {
+  if (Get-AlivePid) {
     Ok "Vega is already running in the background."
     Say "To check it:  novax status"
     Say "To stop it:   novax stop"
     exit 0
+  }
+  # Nothing is alive according to state.json, but a leftover process can still be
+  # sitting there holding the tunnel port and blocking the new runner - that is
+  # what left the old copy saying "already running" while status said otherwise.
+  $stale = @(Get-Ours)
+  if ($stale.Count -gt 0) {
+    Log ("clearing " + $stale.Count + " stale process(es) before starting")
+    Stop-Everything
+    Start-Sleep -Seconds 1
   }
   Write-Host ""
   Say "Starting Vega in the background."
@@ -187,8 +212,16 @@ if ($Action -notmatch "^(worker|run)$") {
 # ---------------------------------------------------------------------------
 # Worker: the part that stays up. No window, no output the person has to watch.
 # ---------------------------------------------------------------------------
-$others = @(Get-Ours | Where-Object { $_.CommandLine -and $_.CommandLine -like "*$Root\novax.ps1*" -and $_.CommandLine -notlike "*-Action worker*" })
-if ($others.Count -gt 0) { Log "another runner is already up"; exit 0 }
+$alivePid = Get-AlivePid
+if ($alivePid -and $alivePid -ne $PID) { Log ("another runner is already up (pid " + $alivePid + ")"); exit 0 }
+# Only the helpers, never the window that launched us: a stale proxy or tunnel
+# from a dead runner is exactly what has to go.
+$staleHelpers = @(Get-Ours | Where-Object { $_.CommandLine -and (
+  $_.CommandLine -like "*$Root\vega-proxy.ps1*" -or $_.CommandLine -like "*$Root\cloudflared.exe*") })
+if ($staleHelpers.Count -gt 0) {
+  Log ("clearing " + $staleHelpers.Count + " stale helper(s)")
+  foreach ($x in $staleHelpers) { try { Stop-Process -Id $x.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }
+}
 
 Add-Type -Namespace Novax -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);' | Out-Null
 $ES_CONTINUOUS = [uint32]2147483648
@@ -269,6 +302,7 @@ try {
       # tunnel never gets an address, so a stuck state is visible and recovers
       if (((Get-Date) - $beat).TotalSeconds -ge 15) {
         $beat = Get-Date
+        Save-State $script:phase ""
         if (-not $lastUrl) { Log ("still connecting " + [int]((Get-Date) - $started).TotalSeconds + "s") }
       }
       if (-not $lastUrl -and ((Get-Date) - $started).TotalSeconds -ge 75) {
