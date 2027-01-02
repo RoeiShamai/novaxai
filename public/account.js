@@ -30,16 +30,28 @@ async function loadCatalog(){
  try{
   const [data,me]=await Promise.all([api('/api/plans'),api(page==='index'?'/api/status':'/api/me')]);
   catalog=data;identity=me.user;session(identity);
-  if(page==='index'&&me.authed)$('#landingMeter').innerHTML='נשארו '+ltr(num(me.remaining))+' הודעות היום';
+  if(page==='index'&&me.authed){
+   const el=$('#landingMeter');
+   if(el)el.innerHTML=me.unlimited?'ללא הגבלה':(me.mode==='weekly'?('נשארו '+ltr(num(me.percent))+'% מהיתרה השבועית'):('נשארו '+ltr(num(me.remaining))+' הודעות היום'));
+  }
   draw()
  }catch(e){retry($('#cards'),e,loadCatalog);if($('#compare'))$('#compare').textContent=e.message}
 }
 async function profile(){
+ function usageCard(u){
+  if(!u)return '';
+  if(u.unlimited)return '<article><h3>שימוש</h3><p>ללא הגבלה — חשבון מנהל.</p></article>';
+  if(u.mode==='weekly'){
+   const pct=Number.isFinite(u.percent)?u.percent:100;
+   return '<article><h3>שימוש השבוע</h3><p>נשארו '+ltr(num(pct))+'% מהיתרה השבועית</p><progress aria-label="שימוש שבועי" max="100" value="'+esc(pct)+'"></progress><p class="muted">המכסה מתאפסת בכל שבוע.</p></article>';
+  }
+  return '<article><h3>שימוש היום</h3><p>'+ltr(num(u.used))+' מתוך '+ltr(num(u.limit))+' הודעות</p>'+(u.limit>0&&Number.isFinite(u.used)?'<progress aria-label="שימוש יומי" max="'+esc(u.limit)+'" value="'+esc(u.used)+'"></progress>':'')+'</article>';
+ }
  const box=$('#profile');
  try{
   const {user,plan,usage:u}=await api('/api/me');session(user);
   box.innerHTML='<article><div class="row"><h3>'+esc(user.name)+'</h3><span class="chip">'+esc(user.planName)+'</span></div><p>'+ltr(user.email)+'</p><p>באתר מאז '+esc(date(user.created_at))+'</p></article>'+
-  '<article><h3>שימוש היום</h3><p>'+ltr(num(u?.used))+' מתוך '+ltr(num(u?.limit))+' הודעות</p>'+(u?.limit>0&&Number.isFinite(u.used)?'<progress aria-label="שימוש יומי" max="'+esc(u.limit)+'" value="'+esc(u.used)+'"></progress>':'')+'</article>'+
+  usageCard(u)+
   '<article><h3>החבילה שלי · '+esc(plan?.name)+'</h3><p>'+esc(plan?.tagline)+'</p><a href="/plans" class="btn primary">חבילות ושדרוג</a></article><div class="row"><button disabled title="בקרוב">שינוי סיסמה · בקרוב</button><button class="under">מחיקת חשבון</button><button class="btn">התנתקות</button></div>';
   $('.under',box).onclick=()=>$('#remove').showModal();
   $('button.btn',box).onclick=()=>$('.logout').click()
