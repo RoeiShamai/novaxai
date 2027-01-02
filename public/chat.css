@@ -169,3 +169,45 @@ textarea:focus,textarea:focus-visible{outline:none;box-shadow:none;border:0;back
 #dock textarea{background:transparent;border:0;box-shadow:none;outline:none}
 #dock fieldset:focus-within{border-color:var(--edge)}
 #dock textarea::placeholder{color:var(--muted)}
+
+/* Gift code entry, from the chat side menu */
+#drawer .gift-row{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:inherit;font-weight:600;text-align:start;cursor:pointer;transition:border-color .18s,transform .18s,background .18s}
+#drawer .gift-row:hover{border-color:var(--fg);transform:translateY(-1px)}
+#drawer .gift-row svg{width:19px;height:19px;flex:0 0 auto;opacity:.9}
+#drawer .gift-row span{flex:1}
+#drawer .gift-row small{color:var(--muted);font-weight:500;font-size:12px}
+#gift{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:20px;background:rgba(4,4,6,.72);backdrop-filter:blur(10px);opacity:0;transition:opacity .22s ease}
+#gift.on{opacity:1}
+.gift-card{position:relative;width:min(420px,100%);padding:30px 26px 26px;border:1px solid var(--line);border-radius:20px;background:var(--card);box-shadow:0 30px 80px rgba(0,0,0,.55);transform:translateY(14px) scale(.98);opacity:0;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .3s}
+#gift.on .gift-card{transform:none;opacity:1}
+.gift-card h2{margin:14px 0 6px;font-size:22px}
+.gift-sub{margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.5}
+.gift-badge,.up-badge{display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:15px;background:var(--fg);color:var(--bg)}
+.gift-badge svg,.up-badge svg{width:26px;height:26px}
+.gift-x{position:absolute;inset-inline-end:14px;inset-block-start:14px}
+#giftForm{display:flex;gap:10px;flex-wrap:wrap}
+#giftCode{flex:1 1 190px;min-width:0;padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--fg);font:inherit;font-weight:700;letter-spacing:.14em;text-align:center;text-transform:uppercase}
+#giftCode:focus{outline:none;border-color:var(--fg)}
+#giftForm .btn{flex:0 0 auto}
+.gift-msg{margin:12px 0 0;min-height:18px;font-size:13px;color:var(--muted)}
+.gift-msg.bad{color:#ff7a7a}
+.gift-msg.good{color:#67d38a}
+
+/* The upgrade moment */
+#upgrade{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(3,3,5,.88);opacity:0;transition:opacity .3s ease}
+#upgrade.on{opacity:1}
+.up-glow{position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.22),transparent 62%);transform:scale(.4);opacity:0}
+#upgrade.on .up-glow{animation:up-glow 1.5s cubic-bezier(.2,.7,.2,1) forwards}
+.up-ring{position:absolute;width:220px;height:220px;border-radius:50%;border:1px solid rgba(255,255,255,.5);transform:scale(.2);opacity:0}
+#upgrade.on .up-ring{animation:up-ring 1.5s cubic-bezier(.2,.7,.2,1) forwards}
+.up-card{position:relative;text-align:center;padding:34px 30px 28px;border:1px solid var(--line);border-radius:22px;background:var(--card);box-shadow:0 40px 120px rgba(0,0,0,.6);transform:translateY(22px) scale(.94);opacity:0}
+#upgrade.on .up-card{animation:up-card .6s cubic-bezier(.2,.9,.25,1) .18s forwards}
+.up-card h2{margin:16px 0 4px;font-size:24px}
+.up-plan{margin:0;font-size:44px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.up-days{margin:6px 0 22px;color:var(--muted);font-size:14px}
+#upgrade.on .up-badge{animation:up-badge .7s cubic-bezier(.2,1.4,.4,1) .3s both}
+@keyframes up-glow{0%{transform:scale(.4);opacity:0}35%{opacity:1}100%{transform:scale(1.15);opacity:.35}}
+@keyframes up-ring{0%{transform:scale(.2);opacity:.9}100%{transform:scale(2.6);opacity:0}}
+@keyframes up-card{to{transform:none;opacity:1}}
+@keyframes up-badge{0%{transform:scale(.4) rotate(-14deg);opacity:0}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){#gift,#upgrade,.up-card{transition:none}#upgrade.on .up-glow,#upgrade.on .up-ring,#upgrade.on .up-card,#upgrade.on .up-badge{animation:none;opacity:1;transform:none}}

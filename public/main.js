@@ -14,7 +14,7 @@ const paths={
  clip:'M20 11l-9 9a6 6 0 0 1-8-8l10-10a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9',
  world:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
  mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4',
- send:'M12 21V4M5 11l7-7 7 7',stop:'M7 7h10v10H7Z',copy:'M9 9h11v11H9ZM5 15V4h11',up:'M12 19V5m-6 6 6-6 6 6',down:'M12 5v14m6-6-6 6-6-6',speaker:'M4 10v4h4l6 5V5L8 10ZM17 9a5 5 0 0 1 0 6',share:'M12 3v12m-5-5 5-5 5 5M5 15v5h14v-5'
+ send:'M12 21V4M5 11l7-7 7 7',stop:'M7 7h10v10H7Z',copy:'M9 9h11v11H9ZM5 15V4h11',up:'M12 19V5m-6 6 6-6 6 6',down:'M12 5v14m6-6-6 6-6-6',speaker:'M4 10v4h4l6 5V5L8 10ZM17 9a5 5 0 0 1 0 6',share:'M12 3v12m-5-5 5-5 5 5M5 15v5h14v-5',gift:'M4 11h16v9H4ZM2 7h20v4H2ZM12 7v13M12 7C9.2 7 7.5 6.1 7.5 4.6 7.5 3.2 8.9 2.6 10 3.4 11.1 4.2 12 7 12 7Zm0 0c2.8 0 4.5-.9 4.5-2.4 0-1.4-1.4-2-2.5-1.2C12.9 4.2 12 7 12 7Z'
 };
 function icon(key){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[key]+'"/></svg>'}
 $$('[data-icon]').forEach(e=>e.insertAdjacentHTML('afterbegin',icon(e.dataset.icon)));
@@ -495,3 +495,37 @@ if(page==='app'){
  init()
 }
 
+// ---- Gift code, from the chat side menu -----------------------------------
+if(page==='app'&&$('#giftOpen')){
+ const giftBox=$('#gift'),giftForm=$('#giftForm'),giftInput=$('#giftCode'),giftMsg=$('#giftMsg'),upBox=$('#upgrade');
+ const openGift=()=>{
+  giftMsg.textContent='';giftMsg.className='gift-msg';giftInput.value='';
+  giftBox.hidden=false;requestAnimationFrame(()=>giftBox.classList.add('on'));
+  openDrawer(false);setTimeout(()=>giftInput.focus(),160);
+ };
+ const closeGift=()=>{giftBox.classList.remove('on');setTimeout(()=>{giftBox.hidden=true},240)};
+ $('#giftOpen').onclick=openGift;
+ $('#giftClose').onclick=closeGift;
+ giftBox.onclick=e=>{if(e.target===giftBox)closeGift()};
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!giftBox.hidden)closeGift()});
+ giftInput.oninput=()=>{giftInput.value=giftInput.value.toUpperCase().replace(/[^A-Z0-9-]/g,'')};
+ function celebrate(out){
+  $('#upPlan').textContent=out.planName||'Plus';
+  $('#upDays').textContent=num(out.days||0);
+  upBox.hidden=false;requestAnimationFrame(()=>upBox.classList.add('on'));
+  $('#upDone').onclick=()=>location.reload();
+ }
+ giftForm.onsubmit=async e=>{
+  e.preventDefault();
+  const code=giftInput.value.trim();
+  if(code.length<6){giftMsg.textContent='הקוד קצר מדי.';giftMsg.className='gift-msg bad';return}
+  const btn=$('#giftSend'),label=btn.textContent;
+  btn.disabled=true;btn.textContent='בודק…';
+  try{
+   const out=await api('/api/gift/redeem',{code});
+   closeGift();celebrate(out);
+  }catch(err){
+   giftMsg.textContent=err.message;giftMsg.className='gift-msg bad';
+  }finally{btn.disabled=false;btn.textContent=label}
+ };
+}

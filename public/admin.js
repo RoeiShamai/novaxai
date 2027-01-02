@@ -1,5 +1,5 @@
 'use strict';
-const tabs=['סקירה','משתמשים','מנועים','מבצעים','הגדרות'],board=$('#board');
+const tabs=['סקירה','משתמשים','מנועים','מבצעים','קודי מתנה','הגדרות'],board=$('#board');
 let current=0,state,busy=false,query='';
 const option=(p,id)=>'<option value="'+esc(p.id)+'" '+(p.id===id?'selected':'')+'>'+esc(p.name)+'</option>';
 const planName=id=>esc(state.plans.find(p=>p.id===id)?.name);
@@ -27,9 +27,22 @@ function promos(){
  return '<form class="row"><label>קוד<input dir="ltr" name="code" required pattern="[A-Z0-9\\-]{3,24}" title="אותיות לטיניות גדולות, ספרות ומקפים בלבד"></label><label>אחוז הנחה<input type="number" name="percentOff" min="1" max="100" required></label><label>חבילה<select name="plan"><option value="">כל החבילות</option>'+state.plans.filter(p=>p.id!=='free').map(p=>option(p)).join('')+'</select></label><label>מכסת שימושים<input name="maxUses" type="number" required min="1"></label><button class="btn primary">יצירה</button></form>'+
  table(['קוד','הנחה','חבילה','שימושים','מצב'],state.promos.map(p=>[ltr(p.code),ltr(num(p.percent_off)+'%'),p.plan?planName(p.plan):'כל החבילות',ltr(num(p.uses)+' / '+num(p.max_uses)),toggle('promo:'+p.id,p.active,p.code)]))
 }
+function gifts(){
+ const paid=state.plans.filter(p=>p.id!=='free');
+ const rows=(state.gifts||[]).map(g=>[
+  ltr(esc(g.code)),
+  planName(g.plan),
+  ltr(num(g.days)+' יום'),
+  ltr(num(g.uses)+' / '+num(g.max_uses)),
+  toggle('gift:'+g.id,g.active,g.code),
+  '<button data-copy="'+esc(g.code)+'">העתקה</button>'
+ ]);
+ return '<form class="row gift-form"><label>חבילה<select name="plan">'+paid.map(p=>option(p)).join('')+'</select></label><label>ימים<input type="number" name="days" value="30" min="1" max="3650" required></label><label>כמה קודים<input type="number" name="count" value="1" min="1" max="50" required></label><label>שימושים לכל קוד<input type="number" name="maxUses" value="1" min="1" max="1000" required></label><button class="btn primary">יצירת קודים</button></form>'+
+ table(['קוד','חבילה','משך','שימושים','מצב',''],rows)
+}
 function render(){
  $('.management nav').innerHTML=tabs.map((t,i)=>'<button aria-pressed="'+(i===current)+'" value="'+i+'">'+t+'</button>').join('');
- board.innerHTML='<h2>'+tabs[current]+'</h2>'+[overview,()=>'<input type="search" aria-label="חיפוש משתמשים" placeholder="חיפוש לפי שם או דוא״ל" value="'+esc(query)+'"><div id="people"></div>',engines,promos,()=>'<article>אתר · '+esc(state.site)+'<p>אחסון · '+storage(state.storage)+'</p>ניהול · '+ltr(state.admin)+'</article>'][current]();
+ board.innerHTML='<h2>'+tabs[current]+'</h2>'+[overview,()=>'<input type="search" aria-label="חיפוש משתמשים" placeholder="חיפוש לפי שם או דוא״ל" value="'+esc(query)+'"><div id="people"></div>',engines,promos,gifts,()=>'<article>אתר · '+esc(state.site)+'<p>אחסון · '+storage(state.storage)+'</p>ניהול · '+ltr(state.admin)+'</article>'][current]();
  if(current===1){users();$('input',board).oninput=e=>{query=e.target.value;users()}}
 }
 async function load(){
@@ -51,8 +64,10 @@ board.onclick=e=>{
   const on=b.getAttribute('aria-checked')!=='true';
   b.setAttribute('aria-checked',on);b.textContent=on?'פעיל':'כבוי';
   if(key.startsWith('promo:'))mutate('promos/toggle',{id:Number(key.slice(6)),active:on});
+  else if(key.startsWith('gift:'))mutate('gifts/toggle',{id:Number(key.slice(5)),active:on});
   else mutate('switch',{key,on})
  }
+ if(b.dataset.copy){if(navigator.clipboard)navigator.clipboard.writeText(b.dataset.copy).then(()=>toast('הקוד הועתק'),()=>toast('העתקה לא זמינה'));return}
  const action=b.dataset.action;
  if(action){
   const id=Number(b.value),u=state.users.find(x=>x.id===id);
@@ -69,6 +84,7 @@ board.onchange=e=>{
 };
 board.onsubmit=e=>{
  e.preventDefault();const v=Object.fromEntries(new FormData(e.target));
+ if(e.target.classList.contains('gift-form')){mutate('gifts',{plan:v.plan,days:Number(v.days),count:Number(v.count),maxUses:Number(v.maxUses)});return}
  if(!/^[A-Z0-9-]{3,24}$/.test(v.code))return toast('קוד לא תקין');
  mutate('promos',{code:v.code,percentOff:Number(v.percentOff),plan:v.plan||null,maxUses:Number(v.maxUses)})
 };

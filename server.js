@@ -565,6 +565,34 @@ function localUsable(engine) {
   return LOCAL_PROBE.ok;
 }
 
+// ---- Gift codes -----------------------------------------------------------
+// A gift code is a one-time key that lifts an account to a paid plan for a set
+// number of days. No letters that read as digits, so a code can be typed from
+// a screenshot or read out loud without confusion.
+const GIFT_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function giftCode() {
+  const part = function () {
+    let out = '';
+    for (let i = 0; i < 4; i++) out += GIFT_ALPHABET[Math.floor(Math.random() * GIFT_ALPHABET.length)];
+    return out;
+  };
+  return 'NOVAX-' + part() + '-' + part();
+}
+
+const redeemTries = new Map();
+function redeemGate(userId) {
+  const now = Date.now();
+  let row = redeemTries.get(userId);
+  if (!row || now - row.at > 10 * 60 * 1000) {
+    row = { count: 0, at: now };
+    redeemTries.set(userId, row);
+  }
+  return {
+    get blocked() { return row.count >= 8; },
+    hit: function () { row.count += 1; }
+  };
+}
+
 // ---- Vega (home engine) self-registration ---------------------------------
 const VEGA_TOKEN = process.env.VEGA_TOKEN || '';
 let vegaLoaded = false;
@@ -643,6 +671,9 @@ const mem = {
   settings: new Map(),
   promos: [],
   promoSeq: 1,
+  gifts: [],
+  giftSeq: 1,
+  redemptions: new Set(),
   seq: 1
 };
 
@@ -691,6 +722,23 @@ const SCHEMA = [
      uses INT NOT NULL DEFAULT 0,
      active BOOLEAN NOT NULL DEFAULT true,
      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_until TIMESTAMPTZ`,
+  `CREATE TABLE IF NOT EXISTS gifts (
+     id BIGSERIAL PRIMARY KEY,
+     code TEXT NOT NULL UNIQUE,
+     plan TEXT NOT NULL,
+     days INT NOT NULL DEFAULT 30,
+     max_uses INT NOT NULL DEFAULT 1,
+     uses INT NOT NULL DEFAULT 0,
+     active BOOLEAN NOT NULL DEFAULT true,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `CREATE TABLE IF NOT EXISTS gift_redemptions (
+     gift_id BIGINT NOT NULL REFERENCES gifts(id) ON DELETE CASCADE,
+     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     PRIMARY KEY (gift_id, user_id)
    )`
 ];
 
@@ -757,7 +805,7 @@ const db = {
   async userById(id) {
     if (this.mode === 'postgres') {
       const r = await this.pool.query(
-        'SELECT id, name, email, pass_hash, plan, created_at, last_login_at FROM users WHERE id = $1',
+        'SELECT id, name, email, pass_hash, plan, plan_until, created_at, last_login_at FROM users WHERE id = $1',
         [id]
       );
       return r.rows[0] ? normalUser(r.rows[0]) : null;
@@ -790,7 +838,7 @@ const db = {
     if (!token) return null;
     if (this.mode === 'postgres') {
       const r = await this.pool.query(
-        `SELECT u.id, u.name, u.email, u.plan, u.created_at, s.expires_at
+        `SELECT u.id, u.name, u.email, u.plan, u.plan_until, u.created_at, s.expires_at
            FROM sessions s JOIN users u ON u.id = s.user_id
           WHERE s.token = $1 AND s.expires_at > now()`,
         [token]
@@ -992,16 +1040,115 @@ const db = {
       return;
     }
     mem.planRequests.push({ userId: Number(userId), plan: plan, note: note || null, at: new Date().toISOString() });
+  },
+
+
+  async createGifts(rows) {
+    const out = [];
+    if (this.mode === 'postgres') {
+      for (const g of rows) {
+        const r = await this.pool.query(
+          `INSERT INTO gifts (code, plan, days, max_uses) VALUES ($1, $2, $3, $4)
+           RETURNING id, code, plan, days, max_uses, uses, active, created_at`,
+          [g.code, g.plan, g.days, g.maxUses]
+        );
+        out.push(r.rows[0]);
+      }
+      return out;
+    }
+    for (const g of rows) {
+      const row = {
+        id: mem.giftSeq++, code: g.code, plan: g.plan, days: g.days,
+        max_uses: g.maxUses, uses: 0, active: true, created_at: new Date().toISOString()
+      };
+      mem.gifts.push(row);
+      out.push(row);
+    }
+    return out;
+  },
+
+  async listGifts() {
+    if (this.mode === 'postgres') {
+      const r = await this.pool.query('SELECT * FROM gifts ORDER BY id DESC LIMIT 200');
+      return r.rows;
+    }
+    return mem.gifts.slice().reverse();
+  },
+
+  async toggleGift(id, active) {
+    if (this.mode === 'postgres') {
+      await this.pool.query('UPDATE gifts SET active = $2 WHERE id = $1', [id, active]);
+      return;
+    }
+    const g = mem.gifts.find((x) => x.id === Number(id));
+    if (g) g.active = active;
+  },
+
+  // Returns { ok:true, plan, days, until } or { ok:false, reason }.
+  async redeemGift(code, userId) {
+    const now = Date.now();
+    if (this.mode === 'postgres') {
+      const found = await this.pool.query('SELECT * FROM gifts WHERE code = $1', [code]);
+      const gift = found.rows[0];
+      if (!gift) return { ok: false, reason: 'not_found' };
+      if (!gift.active) return { ok: false, reason: 'inactive' };
+      if (gift.max_uses > 0 && gift.uses >= gift.max_uses) return { ok: false, reason: 'used' };
+      const claimed = await this.pool.query(
+        `INSERT INTO gift_redemptions (gift_id, user_id) VALUES ($1, $2)
+         ON CONFLICT DO NOTHING RETURNING gift_id`,
+        [gift.id, userId]
+      );
+      if (!claimed.rows[0]) return { ok: false, reason: 'already' };
+      const bump = await this.pool.query(
+        `UPDATE gifts SET uses = uses + 1
+          WHERE id = $1 AND active AND (max_uses = 0 OR uses < max_uses)`,
+        [gift.id]
+      );
+      if (!bump.rowCount) {
+        await this.pool.query('DELETE FROM gift_redemptions WHERE gift_id = $1 AND user_id = $2', [gift.id, userId]);
+        return { ok: false, reason: 'used' };
+      }
+      const u = await this.pool.query('SELECT plan, plan_until FROM users WHERE id = $1', [userId]);
+      const cur = u.rows[0] || {};
+      const base = (cur.plan_until && new Date(cur.plan_until).getTime() > now && cur.plan !== 'free')
+        ? new Date(cur.plan_until).getTime() : now;
+      const until = new Date(base + gift.days * 86400000);
+      await this.pool.query('UPDATE users SET plan = $2, plan_until = $3 WHERE id = $1', [userId, gift.plan, until]);
+      return { ok: true, plan: gift.plan, days: gift.days, until: until.toISOString() };
+    }
+    const gift = mem.gifts.find((x) => x.code === code);
+    if (!gift) return { ok: false, reason: 'not_found' };
+    if (!gift.active) return { ok: false, reason: 'inactive' };
+    if (gift.max_uses > 0 && gift.uses >= gift.max_uses) return { ok: false, reason: 'used' };
+    const key = gift.id + ':' + userId;
+    if (mem.redemptions.has(key)) return { ok: false, reason: 'already' };
+    mem.redemptions.add(key);
+    gift.uses += 1;
+    const u = mem.users.get(Number(userId));
+    const base = (u && u.plan_until && new Date(u.plan_until).getTime() > now && u.plan !== 'free')
+      ? new Date(u.plan_until).getTime() : now;
+    const until = new Date(base + gift.days * 86400000);
+    if (u) { u.plan = gift.plan; u.plan_until = until.toISOString(); }
+    return { ok: true, plan: gift.plan, days: gift.days, until: until.toISOString() };
   }
 };
 
 function normalUser(row) {
   if (!row) return null;
+  let plan = PLANS[row.plan] ? row.plan : 'free';
+  let until = row.plan_until || null;
+  // A gift or a subscription runs for a fixed number of days. When that day
+  // passes the account is free again, without anyone having to remember it.
+  if (plan !== 'free' && until && new Date(until).getTime() <= Date.now()) {
+    plan = 'free';
+    until = null;
+  }
   return {
     id: row.id,
     name: row.name,
     email: row.email,
-    plan: PLANS[row.plan] ? row.plan : 'free',
+    plan: plan,
+    plan_until: until,
     created_at: row.created_at
   };
 }
@@ -1848,11 +1995,14 @@ async function handleAdmin(req, res, pathOnly) {
     try { users = await db.listUsers(200); } catch (e) { users = []; }
     let promos = [];
     try { promos = await db.listPromos(); } catch (e) { promos = []; }
+    let gifts = [];
+    try { gifts = await db.listGifts(); } catch (e) { gifts = []; }
     sendJson(res, 200, {
       admin: user.email,
       storage: db.mode,
       users: users,
       promos: promos,
+      gifts: gifts,
       engines: ENGINES.map((e) => ({
         id: e.id,
         name: e.name,
@@ -2035,6 +2185,28 @@ async function handleAdmin(req, res, pathOnly) {
     return;
   }
 
+  if (pathOnly === '/api/admin/gifts' && req.method === 'POST') {
+    const body = await readJson(req);
+    const plan = PLANS[body && body.plan] && body.plan !== 'free' ? body.plan : '';
+    const days = Math.max(1, Math.min(3650, Number(body && body.days) || 30));
+    const count = Math.max(1, Math.min(50, Number(body && body.count) || 1));
+    const maxUses = Math.max(1, Math.min(1000, Number(body && body.maxUses) || 1));
+    if (!plan) { sendJson(res, 400, { error: 'bad_plan', message: 'צריך לבחור חבילה.' }); return; }
+    const rows = [];
+    for (let i = 0; i < count; i++) rows.push({ code: giftCode(), plan: plan, days: days, maxUses: maxUses });
+    const created = await db.createGifts(rows);
+    console.log('[admin] ' + count + ' gift codes for ' + plan + ' by ' + user.email);
+    sendJson(res, 200, { ok: true, gifts: created });
+    return;
+  }
+
+  if (pathOnly === '/api/admin/gifts/toggle' && req.method === 'POST') {
+    const body = await readJson(req);
+    await db.toggleGift(Number(body && body.id), Boolean(body && body.active));
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
   sendJson(res, 404, { error: 'not_found' });
 }
 
@@ -2076,6 +2248,58 @@ async function handle(req, res) {
     return;
   }
 
+  if (pathOnly === '/api/gift/redeem' && req.method === 'POST') {
+    const user = await currentUser(req);
+    if (!user) {
+      sendJson(res, 401, { error: 'auth_required', message: 'צריך להתחבר כדי לממש קוד מתנה.' });
+      return;
+    }
+    const body = await readJson(req);
+    const code = String((body && body.code) || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 40);
+    if (code.length < 6) {
+      sendJson(res, 400, { error: 'bad_code', message: 'הקוד קצר מדי. בדקו שהעתקתם אותו במלואו.' });
+      return;
+    }
+    // A code is short, so guessing is cheap. Eight tries in ten minutes is
+    // plenty for a person who mistyped and useless for anyone fishing.
+    const gate = redeemGate(user.id);
+    if (gate.blocked) {
+      sendJson(res, 429, { error: 'too_many', message: 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.' });
+      return;
+    }
+    let out;
+    try {
+      out = await db.redeemGift(code, user.id);
+    } catch (e) {
+      console.error('[gift] redeem failed: ' + (e && e.message));
+      sendJson(res, 500, { error: 'gift_failed', message: 'לא הצלחנו לממש את הקוד כרגע. נסו שוב.' });
+      return;
+    }
+    if (!out.ok) {
+      gate.hit();
+      const msg = out.reason === 'already'
+        ? 'הקוד הזה כבר מומש בחשבון שלכם.'
+        : out.reason === 'used'
+          ? 'הקוד הזה כבר נוצל במלואו.'
+          : out.reason === 'inactive'
+            ? 'הקוד הזה אינו פעיל.'
+            : 'הקוד לא נמצא. בדקו שהעתקתם אותו נכון.';
+      sendJson(res, 400, { error: out.reason, message: msg });
+      return;
+    }
+    const planName = planFor(out.plan).name;
+    console.log('[gift] ' + user.email + ' redeemed ' + out.plan + ' for ' + out.days + ' days');
+    sendJson(res, 200, {
+      ok: true,
+      plan: out.plan,
+      planName: planName,
+      days: out.days,
+      until: out.until,
+      message: 'החשבון שודרג ל' + planName + ' ל-' + out.days + ' יום.'
+    });
+    return;
+  }
+
   if (pathOnly === '/api/engines') {
     const engineUser = await currentUser(req);
     sendJson(res, 200, {
@@ -2105,7 +2329,7 @@ async function handle(req, res) {
     const user = await currentUser(req);
     const state = await limitState(req, user);
     sendJson(res, 200, {
-      user: user ? { name: user.name, email: user.email, plan: user.plan, planName: planFor(user.plan).name, created_at: user.created_at } : null,
+      user: user ? { name: user.name, email: user.email, plan: user.plan, planName: planFor(user.plan).name, planUntil: user.plan_until || null, created_at: user.created_at } : null,
       usage: { used: state.used, limit: state.limit, remaining: state.remaining, mode: state.mode || 'messages', percent: state.percent },
       plan: planFor(user ? user.plan : 'free'),
       plans: publicPlans(),
