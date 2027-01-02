@@ -125,14 +125,17 @@ dialog#navigation button.logout{font-family:inherit;font-size:clamp(26px,7vw,40p
 /* ---------- light theme: a sunrise sky instead of the space scene ---------- */
 .hero .sky-light{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;opacity:0;
  transition:opacity .42s var(--ease-out);
- background:linear-gradient(180deg,#F8F5EF 0%,#F7F0E5 42%,#F4E6D6 74%,#EFDCC6 100%)}
+ background:linear-gradient(180deg,#F7FAFD 0%,#EAF1F8 42%,#DCE8F2 74%,#D2DFEC 100%)}
 html[data-theme=light] .hero .sky-light{opacity:1}
+.hero>.sky-light{width:auto;margin-inline:0;inset-inline:0}
 html[data-theme=light] .hero canvas{opacity:0}
-.sky-light .sun{position:absolute;left:50%;bottom:-22%;inline-size:min(720px,84vw);aspect-ratio:1;transform:translateX(-50%);
- border-radius:50%;background:radial-gradient(circle,rgba(255,215,155,.9) 0%,rgba(255,199,126,.42) 42%,rgba(255,199,126,0) 70%);filter:blur(8px)}
-.sky-light .cloud{position:absolute;border-radius:50%;filter:blur(22px);will-change:transform;
- background:linear-gradient(180deg,rgba(255,255,255,.98),rgba(255,253,248,.72) 58%,rgba(255,255,255,0));
- box-shadow:0 14px 44px rgba(190,152,104,.14)}
+html[data-theme=light] .hero h1 .hl::after{display:none}
+.sky-light .cloud{position:absolute;border-radius:50%;filter:blur(11px);will-change:transform;
+ background:
+  radial-gradient(58% 96% at 22% 68%,rgba(255,255,255,.99),rgba(255,255,255,0) 72%),
+  radial-gradient(52% 100% at 50% 34%,rgba(255,255,255,1),rgba(255,255,255,0) 74%),
+  radial-gradient(44% 96% at 80% 70%,rgba(255,255,255,.96),rgba(255,255,255,0) 72%);
+ box-shadow:0 18px 34px rgba(126,148,170,.40),0 -6px 18px rgba(255,255,255,.9) inset}
 .sky-light .c1{left:-12%;top:22%;inline-size:74%;block-size:13%;animation:sky-drift-1 68s ease-in-out infinite alternate}
 .sky-light .c2{right:-18%;top:44%;inline-size:68%;block-size:10%;opacity:.9;animation:sky-drift-2 86s ease-in-out infinite alternate}
 @keyframes sky-drift-1{from{transform:translate3d(-5%,0,0)}to{transform:translate3d(9%,0,0)}}
