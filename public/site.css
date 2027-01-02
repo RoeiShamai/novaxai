@@ -197,3 +197,15 @@ button:active{transform:scale(.985)}
 /* Google sign-in button sits centred under the form */
 .google-slot{display:flex;justify-content:center;align-items:center;margin:2px 0 4px;min-height:44px}
 .google-slot[hidden]{display:none}
+
+/* privacy page: a comfortable reading column */
+.legal{max-width:760px;margin:0 auto;padding:56px 24px 24px;line-height:1.85}
+.legal h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.03em;margin:0 0 10px}
+.legal .lead{color:var(--muted);font-size:17px;margin:0 0 32px}
+.legal h2{font-size:19px;margin:34px 0 10px;letter-spacing:-.01em}
+.legal p{margin:0 0 12px}
+.legal ul{margin:0 0 12px;padding-inline-start:20px}
+.legal li{margin:0 0 6px}
+.legal a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.legal-note{color:var(--muted);font-size:13px;margin-top:26px}
+@media (max-width:640px){.legal{padding:36px 18px 16px;line-height:1.8}}
