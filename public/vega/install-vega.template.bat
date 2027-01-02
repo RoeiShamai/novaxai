@@ -18,6 +18,8 @@ if errorlevel 1 (
   exit /b 1
 )
 echo   A Windows permission prompt will appear. Approve it.
+echo   A second, elevated window then opens and does all the work.
+echo   This first window waits for it. Do not close either one.
 echo.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%NOVAX_PS%"
 echo.
@@ -49,7 +51,8 @@ $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if (-not $admin) {
   Say "Asking Windows for permission..."
   try {
-    Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $me)
+    Start-Process -FilePath "powershell.exe" -Verb RunAs -Wait -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $me)
+    Say "The setup window has closed. Anything it printed is in the log file."
   } catch {
     Warn "Permission was not given, so the setup stopped. Run it again and approve the prompt."
   }
@@ -58,6 +61,20 @@ if (-not $admin) {
 
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 New-Item -ItemType Directory -Force -Path "$Root\logs" | Out-Null
+$logFile = "$Root\logs\install.log"
+
+# Anything that stops the setup leaves a readable reason on screen and in the
+# log, and the window stays open instead of vanishing with the error.
+trap {
+  Write-Host ""
+  Write-Host "  Setup stopped." -ForegroundColor Red
+  Write-Host ("  " + $_.Exception.Message) -ForegroundColor Red
+  try { Add-Content -Path $logFile -Value ("STOPPED: " + $_.Exception.Message) } catch {}
+  Write-Host ("  The full log is in " + $logFile) -ForegroundColor Yellow
+  Read-Host "  Press Enter to close"
+  exit 1
+}
+try { Start-Transcript -Path $logFile -Append | Out-Null } catch {}
 
 # Every program this setup downloads is taken from the vendor's own address and
 # then checked: the download must come from an address we accept, and the file
@@ -459,3 +476,4 @@ Write-Host ""
 Say "To stop it:  novax stop"
 Say "To remove it later: $unPath"
 Write-Host ""
+try { Stop-Transcript | Out-Null } catch {}
