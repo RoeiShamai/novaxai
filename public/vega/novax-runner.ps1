@@ -127,7 +127,9 @@ if ($Action -match "^(status|state)$") {
   if ($rt) { Ok "Model runtime: up" } else { Warn "Model runtime: not answering" }
   if (ProxyUp) { Ok "Local gate: up" } else { Warn "Local gate: not answering" }
   if ($tun) { Ok "Tunnel: running" } else { Warn "Tunnel: not running" }
-  if ($ProxyUp -and $tun) { Ok "Vega looks healthy." } else { Say "Type novax to start it." }
+  if ($alivePid -and $rt -and (ProxyUp) -and $tun) { Ok "Vega looks healthy. The site is using this machine." }
+  elseif (-not $alivePid) { Say "Type novax to start it." }
+  else { Say "Vega is up but not fully connected yet. Give it a minute, then run novax status again." }
   exit 0
 }
 
