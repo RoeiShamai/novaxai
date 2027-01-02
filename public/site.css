@@ -193,3 +193,7 @@ button:active{transform:scale(.985)}
 .plan-edit{display:inline-flex;gap:8px;align-items:center}
 .plan-edit .save{font-size:12px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;opacity:.45}
 .plan-edit .save.dirty{opacity:1;border-color:var(--fg)}
+
+/* Google sign-in button sits centred under the form */
+.google-slot{display:flex;justify-content:center;align-items:center;margin:2px 0 4px;min-height:44px}
+.google-slot[hidden]{display:none}

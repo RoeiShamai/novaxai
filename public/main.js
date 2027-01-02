@@ -81,7 +81,30 @@ function sky(){
  const fade=ctx.createLinearGradient(0,h*.66,0,h);fade.addColorStop(0,'transparent');fade.addColorStop(.34,'#0001');fade.addColorStop(1,'black');ctx.fillStyle=fade;ctx.fillRect(0,0,w,h);ctx.globalCompositeOperation='source-over'
 }
 if(page==='index'){sky();new ResizeObserver(sky).observe($('.hero'))}
-function onGoogleSignIn(){}
+let googleStarted=false;
+async function onGoogleCredential(response){
+ const error=$('[role=alert]');
+ if(!response||!response.credential){if(error)error.textContent='ההתחברות עם Google לא הושלמה.';return}
+ if(error)error.textContent='';
+ try{
+  await api('/api/auth/google',{credential:response.credential});
+  location.replace(new URLSearchParams(location.search).get('next')==='/plans'?'/plans':'/app');
+ }catch(e){if(error)error.textContent=e.message}
+}
+async function onGoogleSignIn(){
+ const host=$('#google');
+ if(!host||googleStarted)return;
+ googleStarted=true;
+ try{
+  const cfg=await api('/api/auth/google');
+  if(!cfg||!cfg.clientId)return;
+  await new Promise((ok,fail)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client?hl=he';s.async=true;s.defer=true;s.onload=ok;s.onerror=fail;document.head.appendChild(s)});
+  if(!window.google||!google.accounts||!google.accounts.id)throw new Error('no gsi');
+  google.accounts.id.initialize({client_id:cfg.clientId,callback:onGoogleCredential,ux_mode:'popup',auto_select:false,locale:'he'});
+  google.accounts.id.renderButton(host,{type:'standard',theme:'filled_black',size:'large',shape:'pill',text:'continue_with',locale:'he',width:300});
+  host.hidden=false;
+ }catch(e){googleStarted=false}
+}
 if(page==='auth'){
  const form=$('form'),submit=$('[type=submit]'),pass=$('#pass'),show=$('.password button'),error=$('[role=alert]');
  let mode;
@@ -98,7 +121,7 @@ if(page==='auth'){
  change();window.onpopstate=change;
  $$('button[value]').forEach(b=>b.onclick=()=>{history.pushState(null,'','/'+b.value);change()});
  show.onclick=()=>{pass.type=pass.type==='password'?'text':'password';show.setAttribute('aria-label',pass.type==='text'?'הסתרת סיסמה':'הצגת סיסמה')};
- $('#external').onclick=onGoogleSignIn;
+ onGoogleSignIn();
  form.onsubmit=async e=>{
   e.preventDefault();if(submit.disabled)return;
   submit.disabled=true;submit.classList.add('busy');error.textContent='';
