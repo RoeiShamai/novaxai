@@ -16,3 +16,12 @@ input,select,textarea{border-radius:12px;border-color:var(--edge)}
  body.cur-hot .cur-ring{inline-size:54px;block-size:54px;background:color-mix(in srgb,var(--accent) 26%,transparent);opacity:.9;border-color:var(--accent)}
  body.cur-hot .cur-dot{opacity:0}
 }
+/* footer: follow the page tokens instead of a fixed black block */
+body .nx-foot{background:var(--bg);color:var(--fg);border-top:1px solid var(--line);margin-top:clamp(48px,6vw,88px)}
+body .nx-brand .brand{color:var(--fg)}
+body .nx-brand .brand b{background:var(--solid);color:var(--inverse);border-radius:8px}
+body .nx-tag,body .nx-cols h4,body .nx-bottom{color:var(--muted)}
+body .nx-cols a{color:var(--fg);opacity:.9}
+body .nx-cols a:hover{opacity:1}
+body .nx-line{background:var(--line)}
+body .nx-wrap{padding:clamp(40px,5vw,64px) 24px 24px}
