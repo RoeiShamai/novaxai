@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>NovaxAI — כניסה לחשבון</title>
+<meta name="theme-color" content="#08080A" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/site.css?v=3" />
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="auth-shell">
+  <aside class="auth-side">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></g></svg>
+      </span>
+      <span class="brand-name">Novax<span class="ai">AI</span></span>
+    </a>
+    <div>
+      <h2 id="sideTitle">חשבון אחד, כל השיחות שלך</h2>
+      <p id="sideText">החשבון שומר את המכסה היומית, את החבילה ואת הזהות שלך מול המנועים. השיחות עצמן נשארות בדפדפן שלך.</p>
+      <ul class="points">
+        <li>30 הודעות ביום בחינם, בלי כרטיס אשראי</li>
+        <li>בחירת מנוע ידנית מתוך השיחה</li>
+        <li>שדרוג ל-Plus או Pro כשצריך יותר</li>
+      </ul>
+    </div>
+    <p class="small muted">© 2027 NovaxAI</p>
+  </aside>
+
+  <main class="auth-main">
+    <div class="auth-card">
+      <h1 id="authTitle">התחברות</h1>
+      <p class="sub" id="authSub">נכנסים עם האימייל והסיסמה שבהם פתחת חשבון.</p>
+
+      <div class="switch-note hidden" id="planNote"></div>
+
+      <form id="authForm" data-mode="login" novalidate>
+        <div class="field hidden" id="nameField">
+          <label for="name">שם</label>
+          <input class="input" id="name" name="name" type="text" autocomplete="name" placeholder="איך לקרוא לך" />
+        </div>
+        <div class="field">
+          <label for="email">אימייל</label>
+          <input class="input" id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" dir="ltr" />
+        </div>
+        <div class="field">
+          <label for="password">סיסמה</label>
+          <input class="input" id="password" name="password" type="password" autocomplete="current-password" placeholder="לפחות 8 תווים" />
+        </div>
+        <div class="form-error" id="formError" role="alert"></div>
+        <button class="btn btn-solid btn-block" id="authSubmit" type="submit">התחברות</button>
+      </form>
+
+      <p class="auth-alt" id="authAlt">
+        אין לך חשבון? <a href="/signup">פתיחת חשבון חינם</a>
+      </p>
+      <p class="auth-fine">
+        אפשר גם <a href="/app" style="color:var(--fg)">להיכנס בלי חשבון</a> ולנסות עד 30 הודעות ביום.
+      </p>
+    </div>
+  </main>
+</div>
+
+<script src="/account.js?v=3"></script>
+<script>
+(function () {
+  var isSignup = window.location.pathname.indexOf('signup') !== -1;
+  var form = document.getElementById('authForm');
+  form.setAttribute('data-mode', isSignup ? 'signup' : 'login');
+  if (isSignup) {
+    document.title = 'NovaxAI — פתיחת חשבון';
+    document.getElementById('authTitle').textContent = 'פתיחת חשבון חינם';
+    document.getElementById('authSub').textContent = 'שם, אימייל וסיסמה. לוקח חצי דקה ולא מבקשים כרטיס אשראי.';
+    document.getElementById('authSubmit').textContent = 'פתיחת חשבון';
+    document.getElementById('nameField').classList.remove('hidden');
+    document.getElementById('authAlt').innerHTML = 'כבר יש חשבון? <a href="/login">התחברות</a>';
+    document.getElementById('password').setAttribute('autocomplete', 'new-password');
+    document.getElementById('sideTitle').textContent = 'מתחילים בחינם, בלי התחייבות';
+    document.getElementById('sideText').textContent = 'פותחים חשבון ומקבלים 30 הודעות ביום. משדרגים רק אם באמת צריך.';
+  }
+})();
+</script>
+</body>
+</html>
