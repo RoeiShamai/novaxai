@@ -18,6 +18,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { makeScriptFilter } = require('./textfilter');
 
 let PG = null;
 try {
@@ -1835,6 +1836,13 @@ async function handleChat(req, res) {
     try { res.write('data: ' + JSON.stringify({ sources: searchSources }) + '\n\n'); } catch (e) {}
   }
 
+  // Chinese/Japanese/Korean characters have no place in a Hebrew answer, but
+  // they are legitimate in code and in a translation the user asked for. Those
+  // two cases are left alone: the filter is simply not created for them.
+  const CJK_ANY = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
+  const wantsTranslation = CJK_ANY.test(lastText) || /תרג[ום]|translat/i.test(lastText);
+  let scriptFilter = wantsTranslation ? null : makeScriptFilter();
+
   const MAX_CONTINUE = Number(process.env.MAX_CONTINUE_ROUNDS || 4);
   const MAX_TOTAL_CHARS = Number(process.env.MAX_ANSWER_CHARS || 60000);
   const CONTINUE_NUDGE = 'המשך את התשובה מהנקודה המדויקת שבה נעצרת. אל תחזור על מה שכבר נכתב, אל תפתח בהקדמה ואל תסכם. פשוט תמשיך מאותה שורה.';
@@ -1872,7 +1880,8 @@ async function handleChat(req, res) {
             if (!delta) continue;
             if (delta.content) {
               produced += delta.content;
-              res.write('data: ' + JSON.stringify({ t: delta.content }) + '\n\n');
+              const shown = scriptFilter ? scriptFilter.push(delta.content) : delta.content;
+              if (shown) res.write('data: ' + JSON.stringify({ t: shown }) + '\n\n');
             }
           }
         }
@@ -1916,6 +1925,10 @@ async function handleChat(req, res) {
       try {
         res.write('data: ' + JSON.stringify({ t: '\n\n(התשובה ארוכה מאוד. כתוב ״המשך״ ואמשיך מאותה נקודה.)' }) + '\n\n');
       } catch (_) {}
+    }
+    if (scriptFilter) {
+      const rest = scriptFilter.end();
+      if (rest) { try { res.write('data: ' + JSON.stringify({ t: rest }) + '\n\n'); } catch (_) {} }
     }
     try { res.write('data: [DONE]\n\n'); } catch (_) {}
     res.end();
