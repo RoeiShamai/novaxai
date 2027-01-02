@@ -2398,6 +2398,9 @@ async function handle(req, res) {
   // Google, and Google posts the signed token back to the callback below.
   if (pathOnly === '/auth/google/start' && req.method === 'GET') {
     const state = newToken();
+    // Google requires a nonce with the id_token response; it is checked on the
+    // way back so a token minted for another request cannot be replayed here.
+    const nonce = newToken();
     const base = 'https://' + String(req.headers.host || 'novaxai-c7ak.onrender.com');
     const params = new URLSearchParams({
       client_id: GOOGLE_CLIENT_ID,
@@ -2406,10 +2409,11 @@ async function handle(req, res) {
       response_mode: 'form_post',
       scope: 'openid email profile',
       state: state,
+      nonce: nonce,
       prompt: 'select_account'
     });
     redirectWithCookie(res, 'https://accounts.google.com/o/oauth2/v2/auth?' + params.toString(),
-      'nx_gstate=' + state + '; Path=/; Max-Age=600; HttpOnly; SameSite=Lax' + (COOKIE_SECURE ? '; Secure' : ''));
+      'nx_gstate=' + state + '.' + nonce + '; Path=/; Max-Age=600; HttpOnly; SameSite=Lax' + (COOKIE_SECURE ? '; Secure' : ''));
     return;
   }
 
@@ -2417,7 +2421,10 @@ async function handle(req, res) {
     let raw = '';
     try { raw = await readBody(req, 200 * 1024); } catch (e) { raw = ''; }
     const form = new URLSearchParams(raw);
-    const cookieState = String(parseCookies(req).nx_gstate || '');
+    const cookieRaw = String(parseCookies(req).nx_gstate || '');
+    const cookieParts = cookieRaw.split('.');
+    const cookieState = cookieParts[0] || '';
+    const cookieNonce = cookieParts[1] || '';
     const clearState = 'nx_gstate=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax' + (COOKIE_SECURE ? '; Secure' : '');
     if (!form.get('id_token') || !cookieState || String(form.get('state') || '') !== cookieState) {
       redirectWithCookie(res, '/login?error=1', clearState);
@@ -2426,6 +2433,7 @@ async function handle(req, res) {
     let payload;
     try {
       payload = await verifyGoogleToken(String(form.get('id_token')));
+      if (!cookieNonce || String(payload.nonce || '') !== cookieNonce) throw new Error('nonce mismatch');
     } catch (e) {
       console.error('[google] callback token rejected: ' + (e && e.message));
       redirectWithCookie(res, '/login?error=1', clearState);
