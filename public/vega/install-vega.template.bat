@@ -159,6 +159,7 @@ $ollamaExe = Find-Ollama
 if (-not $ollamaExe) {
   Say "Downloading the model runtime (about 2 GB). This is the long part."
   $setup = "$Root\OllamaSetup.exe"
+  if ((Test-Path $setup) -and ((Get-Item $setup).Length -lt 50MB)) { Remove-Item $setup -Force -ErrorAction SilentlyContinue }
   if (-not (Test-Path $setup)) { Save-Vendor "https://ollama.com/download/OllamaSetup.exe" $setup "Ollama" }
   Say "Installing it. If a window with an Install button appears, click Install."
   # The setup hands off to the Ollama tray app and can stay alive with it, so we
