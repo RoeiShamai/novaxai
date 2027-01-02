@@ -447,3 +447,6 @@ html[data-theme="light"] .form-error { background: rgba(200,30,30,.07); color: #
   .band { padding: 32px 20px; }
   .plan .price .num { font-size: 34px; }
 }
+
+/* A plan below the one you already hold cannot be bought, and your own plan is already yours. */
+.plan-cta .btn[disabled]{opacity:.42;filter:grayscale(1);cursor:not-allowed;pointer-events:none;box-shadow:none}

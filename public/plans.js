@@ -74,6 +74,13 @@
   }
 
   /* ---------- plans ---------- */
+  // What a visitor may do with a plan depends on the plan they already hold:
+  // their own plan is theirs, a smaller one is not available, a bigger one is
+  // an upgrade. Without a session every plan is simply offered.
+  var userPlan = null;
+  var ORDER = { free: 0, plus: 1, pro: 2 };
+  function rank(id) { return ORDER[id] == null ? 0 : ORDER[id]; }
+
   function planCard(plan, cycle, opts) {
     var monthly = cycle !== 'year';
     var price = monthly ? plan.priceMonth : plan.priceYear;
@@ -82,7 +89,16 @@
       ? 'בלי הגבלת זמן, בלי כרטיס אשראי'
       : (monthly ? 'אפשר לעבור לשנתי ולחסוך ' + money(plan.priceMonth * 12 - plan.priceYear) : 'שני חודשים מתנה לעומת חודשי');
     var features = (plan.features || []).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('');
+    var mine = rank(plan.id);
     var ctaClass = plan.badge ? 'btn-solid' : 'btn-ghost';
+    var ctaLabel = plan.cta;
+    var ctaDisabled = '';
+    if (userPlan) {
+      var current = rank(userPlan);
+      if (mine === current) { ctaLabel = 'כבר שלך'; ctaClass = 'btn-ghost'; ctaDisabled = ' disabled'; }
+      else if (mine < current) { ctaLabel = 'לא זמין'; ctaClass = 'btn-ghost'; ctaDisabled = ' disabled'; }
+      else { ctaLabel = 'שדרג ל-' + plan.name; ctaClass = 'btn-solid'; }
+    }
     var html = '' +
       '<div class="plan' + (plan.badge ? ' pop' : '') + '">' +
         (plan.badge ? '<span class="badge">' + esc(plan.badge) + '</span>' : '') +
@@ -95,7 +111,7 @@
         '</div>' +
         '<div class="year-note">' + esc(yearNote) + '</div>' +
         '<ul class="feat">' + features + '</ul>' +
-        '<div class="plan-cta"><button class="btn ' + ctaClass + ' btn-block" type="button" data-plan="' + esc(plan.id) + '">' + esc(plan.cta) + '</button></div>' +
+        '<div class="plan-cta"><button class="btn ' + ctaClass + ' btn-block" type="button" data-plan="' + esc(plan.id) + '"' + ctaDisabled + '>' + esc(ctaLabel) + '</button></div>' +
       '</div>';
     return html;
   }
@@ -118,7 +134,12 @@
   }
 
   if (teaser || full) {
-    loadPlans().then(function (plans) {
+    var whoPromise = api('/api/me').then(function (r) {
+      var u = r && r.data && r.data.user;
+      userPlan = u ? u.plan : null;
+    }).catch(function () { userPlan = null; });
+    Promise.all([loadPlans(), whoPromise]).then(function (out) {
+      var plans = out[0];
       if (!plans) return;
       paintPlans(teaser, plans, 'month');
       paintPlans(full, plans, currentCycle);
@@ -190,6 +211,10 @@
   }
 
   function choosePlan(planId) {
+    if (userPlan) {
+      var mine = rank(planId), current = rank(userPlan);
+      if (mine <= current) return;
+    }
     if (!planId || planId === 'free') {
       window.location.href = '/signup';
       return;
@@ -200,7 +225,7 @@
         window.location.href = '/signup?plan=' + encodeURIComponent(planId);
         return;
       }
-      return api('/api/checkout', { method: 'POST', body: JSON.stringify({ plan: planId, cycle: currentCycle, promo: ((document.getElementById('promoCode') || {}).value || '').trim().toUpperCase() }) })
+      return api('/api/checkout', { method: 'POST', body: JSON.stringify({ plan: planId, cycle: currentCycle, promo: '' }) })
         .then(function (out) {
           if (out.ok) {
             modal('הבקשה נרשמה', 'חיבור התשלום עוד לא פעיל, אז לא חויבת בכלום. ברגע שהתשלום ייפתח נחזור אליך לאימייל של החשבון.', 'הבנתי');

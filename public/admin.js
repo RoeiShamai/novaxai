@@ -11,7 +11,7 @@ function table(headers,rows){
 }
 function users(){
  $('#people').innerHTML=table(['שם','דוא״ל','חבילה','שימוש היום','הצטרפות','כניסה אחרונה','פעולות'],state.users.filter(u=>(u.name+' '+u.email).toLowerCase().includes(query.toLowerCase())).map(u=>[
- esc(u.name),ltr(u.email),'<select aria-label="חבילה עבור '+esc(u.name)+'" data-user="'+u.id+'">'+state.plans.map(p=>option(p,u.plan)).join('')+'</select>',ltr(num(u.today)),date(u.created_at),date(u.last_login_at),
+ esc(u.name),ltr(u.email),'<span class="plan-edit"><select aria-label="חבילה עבור '+esc(u.name)+'" data-user="'+u.id+'">'+state.plans.map(p=>option(p,u.plan)).join('')+'</select><button class="save" data-save="'+u.id+'">שמירה</button></span>',ltr(num(u.today)),date(u.created_at),date(u.last_login_at),
  '<button data-action="reset" value="'+u.id+'">איפוס מכסה</button><button data-action="delete" value="'+u.id+'">מחיקה</button>'
  ]))
 }
@@ -67,6 +67,11 @@ board.onclick=e=>{
   else if(key.startsWith('gift:'))mutate('gifts/toggle',{id:Number(key.slice(5)),active:on});
   else mutate('switch',{key,on})
  }
+ if(b.dataset.save){
+  const cell=b.parentElement,sel=cell.querySelector('select');
+  mutate('user',{id:Number(b.dataset.save),action:'plan',plan:sel.value});
+  return
+ }
  if(b.dataset.copy){if(navigator.clipboard)navigator.clipboard.writeText(b.dataset.copy).then(()=>toast('הקוד הועתק'),()=>toast('העתקה לא זמינה'));return}
  const action=b.dataset.action;
  if(action){
@@ -78,9 +83,9 @@ board.onclick=e=>{
 };
 board.onchange=e=>{
  const s=e.target;if(!s.dataset.user)return;
- const id=Number(s.dataset.user),u=state.users.find(x=>x.id===id);
- if(confirm('לשנות את החבילה של '+u.email+' ל־'+s.selectedOptions[0].textContent+'?'))mutate('user',{id,action:'plan',plan:s.value});
- else s.value=u.plan
+ const u=state.users.find(x=>x.id===Number(s.dataset.user));
+ const btn=s.parentElement&&s.parentElement.querySelector('[data-save]');
+ if(btn)btn.classList.toggle('dirty',s.value!==u.plan);
 };
 board.onsubmit=e=>{
  e.preventDefault();const v=Object.fromEntries(new FormData(e.target));
