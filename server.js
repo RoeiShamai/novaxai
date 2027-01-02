@@ -2042,41 +2042,58 @@ async function handleGoogleAuth(req, res) {
     return;
   }
 
-  const sub = String(payload.sub || '');
-  const email = String(payload.email || '').trim().toLowerCase();
-  if (!sub || !EMAIL_RE.test(email) || email.length > 160) {
-    sendJson(res, 400, { error: 'bad_request', message: 'לא התקבל אימייל תקין מ-Google.' });
-    return;
-  }
-
   try {
-    let row = await db.userByGoogle(sub);
-    if (!row) {
-      const existing = await db.userByEmail(email);
-      if (existing) {
-        await db.attachGoogle(existing.id, sub);
-        await db.dropSessions(existing.id);
-        row = existing;
-      } else {
-        const cfg = await settings();
-        if (!settingOn(cfg, 'signups', true)) {
-          sendJson(res, 503, { error: 'disabled', message: 'ההרשמה סגורה כרגע. נסו שוב מאוחר יותר.' });
-          return;
-        }
-        const name = String(payload.name || email.split('@')[0] || 'משתמש').trim().slice(0, 60);
-        row = await db.createUser({ name: name, email: email, hash: 'google$', googleSub: sub });
-      }
+    const result = await signInWithGoogleProfile(payload, res);
+    if (result.error === 'bad_request') {
+      sendJson(res, 400, { error: 'bad_request', message: 'לא התקבל אימייל תקין מ-Google.' });
+      return;
     }
-    const user = normalUser(row);
-    const token = newToken();
-    await db.createSession(user.id, token, new Date(Date.now() + SESSION_TTL_MS));
-    await db.touchLogin(user.id);
-    res.setHeader('Set-Cookie', sessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)));
-    sendJson(res, 200, { user: user, plan: planFor(user.plan) });
+    if (result.error === 'disabled') {
+      sendJson(res, 503, { error: 'disabled', message: 'ההרשמה סגורה כרגע. נסו שוב מאוחר יותר.' });
+      return;
+    }
+    sendJson(res, 200, { user: result.user, plan: result.plan });
   } catch (e) {
     console.error('[google] sign-in failed: ' + (e && e.message));
     sendJson(res, 500, { error: 'server_error', message: 'לא הצלחנו להתחבר עם Google. נסו שוב.' });
   }
+}
+
+// One place that turns a verified Google profile into a signed-in session.
+async function signInWithGoogleProfile(payload, res) {
+  const sub = String(payload.sub || '');
+  const email = String(payload.email || '').trim().toLowerCase();
+  if (!sub || !EMAIL_RE.test(email) || email.length > 160) return { error: 'bad_request' };
+  let row = await db.userByGoogle(sub);
+  if (!row) {
+    const existing = await db.userByEmail(email);
+    if (existing) {
+      // A Google sign-in for an email that already has an account takes it over:
+      // the old password stops working and every old session ends. The account
+      // itself keeps its plan, its history and its admin rights.
+      await db.attachGoogle(existing.id, sub);
+      await db.dropSessions(existing.id);
+      row = existing;
+    } else {
+      const cfg = await settings();
+      if (!settingOn(cfg, 'signups', true)) return { error: 'disabled' };
+      const name = String(payload.name || email.split('@')[0] || 'משתמש').trim().slice(0, 60);
+      row = await db.createUser({ name: name, email: email, hash: 'google$', googleSub: sub });
+    }
+  }
+  const user = normalUser(row);
+  const token = newToken();
+  await db.createSession(user.id, token, new Date(Date.now() + SESSION_TTL_MS));
+  await db.touchLogin(user.id);
+  res.setHeader('Set-Cookie', sessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)));
+  return { user: user, plan: planFor(user.plan) };
+}
+
+function redirectWithCookie(res, location, cookie) {
+  const headers = { Location: location, 'Cache-Control': 'no-store' };
+  if (cookie) headers['Set-Cookie'] = cookie;
+  res.writeHead(302, headers);
+  res.end();
 }
 
 async function handleLogout(req, res) {
@@ -2376,6 +2393,61 @@ async function handle(req, res) {
   const url = req.url || '/';
   const pathOnly = url.split('?')[0];
 
+  // Google sign-in through a normal redirect, so the site can use its own
+  // button instead of Google's widget: /auth/google/start sends the browser to
+  // Google, and Google posts the signed token back to the callback below.
+  if (pathOnly === '/auth/google/start' && req.method === 'GET') {
+    const state = newToken();
+    const base = 'https://' + String(req.headers.host || 'novaxai-c7ak.onrender.com');
+    const params = new URLSearchParams({
+      client_id: GOOGLE_CLIENT_ID,
+      redirect_uri: base + '/auth/google/callback',
+      response_type: 'id_token',
+      response_mode: 'form_post',
+      scope: 'openid email profile',
+      state: state,
+      prompt: 'select_account'
+    });
+    redirectWithCookie(res, 'https://accounts.google.com/o/oauth2/v2/auth?' + params.toString(),
+      'nx_gstate=' + state + '; Path=/; Max-Age=600; HttpOnly; SameSite=Lax' + (COOKIE_SECURE ? '; Secure' : ''));
+    return;
+  }
+
+  if (pathOnly === '/auth/google/callback' && req.method === 'POST') {
+    let raw = '';
+    try { raw = await readBody(req, 200 * 1024); } catch (e) { raw = ''; }
+    const form = new URLSearchParams(raw);
+    const cookieState = String(parseCookies(req).nx_gstate || '');
+    const clearState = 'nx_gstate=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax' + (COOKIE_SECURE ? '; Secure' : '');
+    if (!form.get('id_token') || !cookieState || String(form.get('state') || '') !== cookieState) {
+      redirectWithCookie(res, '/login?error=1', clearState);
+      return;
+    }
+    let payload;
+    try {
+      payload = await verifyGoogleToken(String(form.get('id_token')));
+    } catch (e) {
+      console.error('[google] callback token rejected: ' + (e && e.message));
+      redirectWithCookie(res, '/login?error=1', clearState);
+      return;
+    }
+    let result;
+    try {
+      result = await signInWithGoogleProfile(payload, res);
+    } catch (e) {
+      console.error('[google] callback failed: ' + (e && e.message));
+      redirectWithCookie(res, '/login?error=1', clearState);
+      return;
+    }
+    if (result.error) {
+      redirectWithCookie(res, '/login?error=1', clearState);
+      return;
+    }
+    const session = res.getHeader('Set-Cookie');
+    redirectWithCookie(res, '/app', String(session || '') + (session ? ', ' : '') + clearState);
+    return;
+  }
+
   if (pathOnly === '/api/vega/register' && req.method === 'POST') {
     if (!VEGA_TOKEN) {
       sendJson(res, 503, { error: 'not_configured', message: 'רישום מנוע הבית עוד לא הופעל.' });
@@ -2598,6 +2670,13 @@ async function handle(req, res) {
     return;
   }
 
+  if ((pathOnly === '/api/auth/signup' || pathOnly === '/api/auth/login') && req.method === 'POST' && process.env.ALLOW_PASSWORD !== '1') {
+    sendJson(res, 403, {
+      error: 'google_only',
+      message: 'הכניסה לאתר עכשיו עם חשבון Google בלבד.'
+    });
+    return;
+  }
   if (pathOnly === '/api/auth/signup' && req.method === 'POST') {
     await handleSignup(req, res);
     return;

@@ -106,30 +106,9 @@ async function onGoogleSignIn(){
  }catch(e){googleStarted=false}
 }
 if(page==='auth'){
- const form=$('form'),submit=$('[type=submit]'),pass=$('#pass'),show=$('.password button'),error=$('[role=alert]');
- let mode;
- function change(){
-  mode=location.pathname==='/signup'?'signup':'login';
-  const signup=mode==='signup';
-  $$('button[value]').forEach(b=>b.setAttribute('aria-pressed',b.value===mode));
-  $('label').hidden=form.elements.name.disabled=!signup;
-  pass.autocomplete=signup?'new-password':'current-password';
-  pass.type='password';show.setAttribute('aria-label','הצגת סיסמה');
-  $('h1').textContent=signup?'יצירת חשבון':'ברוכים השבים';
-  submit.textContent=signup?'הרשמה':'התחברות';error.textContent=''
- }
- change();window.onpopstate=change;
- $$('button[value]').forEach(b=>b.onclick=()=>{history.pushState(null,'','/'+b.value);change()});
- show.onclick=()=>{pass.type=pass.type==='password'?'text':'password';show.setAttribute('aria-label',pass.type==='text'?'הסתרת סיסמה':'הצגת סיסמה')};
- onGoogleSignIn();
- form.onsubmit=async e=>{
-  e.preventDefault();if(submit.disabled)return;
-  submit.disabled=true;submit.classList.add('busy');error.textContent='';
-  try{await api('/api/auth/'+mode,Object.fromEntries(new FormData(form)));location.replace(new URLSearchParams(location.search).get('next')==='/plans'?'/plans':'/app')}
-  catch(err){error.textContent=err.message}
-  finally{submit.disabled=false;submit.classList.remove('busy')}
- };
- api('/api/me').then(d=>session(d.user)).catch(e=>error.textContent=e.message)
+ const error=$('.auth-note');
+ if(error&&new URLSearchParams(location.search).get('error'))error.textContent='ההתחברות עם Google לא הושלמה. נסו שוב.';
+ api('/api/me').then(d=>session(d.user)).catch(()=>{});
 }
 
 function inline(text){
