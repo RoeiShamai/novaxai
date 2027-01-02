@@ -1,0 +1,297 @@
+/* NovaxAI control panel. Same black and white language as the site, laid out
+   as a proper workspace: a fixed rail on the right, cards on the left. */
+
+.management{
+  --panel-gap: 22px;
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 26px 22px 70px;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
+}
+@media (max-width: 900px){
+  .management{grid-template-columns: 1fr; gap: 16px; padding: 16px 14px 60px}
+}
+
+/* ---------- rail ---------- */
+.management aside{
+  position: sticky;
+  top: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+}
+@media (max-width: 900px){
+  .management aside{position: static; padding: 12px; border-radius: 16px; gap: 10px}
+}
+.management aside h1{
+  margin: 0 4px 4px;
+  font-size: 15px;
+  letter-spacing: .02em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.management nav{display: grid; gap: 4px}
+@media (max-width: 900px){
+  .management nav{
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .management nav button{text-align: center; padding: 9px 6px; font-size: 13px}
+}
+.management nav button{
+  appearance: none;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: start;
+  padding: 10px 12px;
+  border-radius: 11px;
+  cursor: pointer;
+  opacity: .62;
+  transition: background .16s, opacity .16s;
+  white-space: nowrap;
+}
+.management nav button:hover{opacity: 1; background: rgba(255,255,255,.05)}
+.management nav button[aria-pressed="true"]{
+  opacity: 1;
+  background: var(--fg);
+  color: var(--bg);
+}
+
+/* ---------- board ---------- */
+#board{display: flex; flex-direction: column; gap: 18px; min-width: 0}
+#board > h2{
+  margin: 0 0 2px;
+  font-size: clamp(22px, 3vw, 30px);
+  letter-spacing: -.03em;
+}
+#board article,
+#board .card{
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  padding: 18px 18px;
+}
+#board article h3{margin: 0 0 6px; font-size: 16px}
+#board article p{margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55}
+#board .grid{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+@media (min-width: 1000px){
+  #board .grid{grid-template-columns: repeat(4, minmax(0, 1fr))}
+}
+#board .grid article{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+#board .grid article strong{font-size: 26px; color: var(--fg); letter-spacing: -.02em}
+#board .row{display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between}
+
+/* ---------- tables ---------- */
+#board table{
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  margin-top: 4px;
+}
+#board thead th{
+  text-align: start;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .03em;
+  color: var(--muted);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+#board tbody td{
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+#board tbody td[data-label="דוא״ל"]{white-space: normal; word-break: break-word}
+#board tbody td:last-child{white-space: nowrap}
+#board tbody td:last-child button{display: inline-block; margin-bottom: 0; vertical-align: middle}
+#board tbody tr:last-child td{border-bottom: 0}
+#board tbody tr:hover td{background: rgba(255,255,255,.02)}
+
+@media (max-width: 820px){
+  #board table, #board thead, #board tbody, #board tr, #board td{display: block; width: 100%}
+  #board thead{display: none}
+  #board tbody tr{
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 6px 4px;
+    margin-bottom: 10px;
+    background: var(--card);
+  }
+  #board tbody td{
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px dashed var(--line);
+    padding: 9px 12px;
+  }
+  #board tbody tr td:last-child{border-bottom: 0}
+  #board tbody td:before{
+    content: attr(data-label);
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+    flex: 0 0 auto;
+  }
+  #board tbody td:empty{display: none}
+}
+
+/* ---------- controls ---------- */
+#board input[type="search"],
+#board input[type="number"],
+#board input[type="text"],
+#board select{
+  font: inherit;
+  font-size: 14px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 11px;
+  min-width: 0;
+}
+#board input[type="search"]{width: 100%; max-width: 340px}
+#board input:focus, #board select:focus{outline: none; border-color: var(--fg)}
+#board form.row{
+  justify-content: flex-start;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+#board form label{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+  flex: 1 1 130px;
+  min-width: 0;
+}
+#board form label input, #board form label select{width: 100%}
+#board form .btn{flex: 0 0 auto}
+#board button:not(.btn):not([role="switch"]){cursor: pointer}
+
+/* plan change: a select and its save button never split across lines */
+.plan-edit{
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+#board .plan-edit select{
+  min-width: 96px;
+  max-width: 130px;
+  padding: 7px 9px;
+  font-size: 13px;
+}
+.plan-edit .save{
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--fg);
+  opacity: .45;
+  cursor: pointer;
+  transition: opacity .15s, border-color .15s, background .15s;
+}
+.plan-edit .save:hover{opacity: .8}
+.plan-edit .save.dirty{opacity: 1; border-color: var(--fg); background: var(--fg); color: var(--bg)}
+
+#board tbody td button:not(.save),
+#board [data-action],
+#board [data-copy]{
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 11px;
+  margin-inline-end: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--fg);
+  opacity: .85;
+}
+#board [data-action]:hover, #board [data-copy]:hover{opacity: 1; border-color: var(--fg)}
+
+/* switches */
+#board [role="switch"]{
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 58px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+#board [role="switch"][aria-checked="true"]{
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+
+#board .chip{
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+#board progress{width: 100%; height: 6px; margin-top: 10px; border-radius: 999px}
+#board code, #board .mono{font-family: "Space Grotesk", ui-monospace, monospace}
+#board p{margin: 0}
+
+@media (max-width: 900px){
+  #board article, #board form.row{padding: 14px}
+  #board .grid article strong{font-size: 22px}
+}
+
+/* Above the stacking breakpoint the column headers do the labelling, so the
+   per-cell label must never show. */
+@media (min-width: 821px){
+  #board tbody td:before{content: none; display: none}
+  #board thead th:nth-child(5), #board tbody td:nth-child(5){display: none}
+}
+@media (min-width: 1100px){
+  #board thead th:nth-child(5), #board tbody td:nth-child(5){display: table-cell}
+}
