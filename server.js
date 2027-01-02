@@ -180,7 +180,7 @@ const ENGINES = [
   {
     id: 'comet',
     tier: 'fallback',
-    minPlan: 'plus',
+    minPlan: 'free',
     name: 'Comet',
     desc: 'מנוע הגיבוי השקט',
     base: process.env.ANONROUTER_URL || '',
@@ -1436,7 +1436,7 @@ async function handleChat(req, res) {
         const firstByte = setTimeout(relay, Number(process.env.ENGINE_FIRST_BYTE_MS || 18000));
         let r;
         try {
-          r = await callEngine(candidate, messages, attemptCtrl.signal, systemPrompt);
+          r = await callEngine(candidate, sendMessages, attemptCtrl.signal, systemPrompt);
         } finally {
           clearTimeout(firstByte);
           controller.signal.removeEventListener('abort', relay);
