@@ -34,6 +34,22 @@ if (-not $Token) {
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 New-Item -ItemType Directory -Force -Path "$Root\logs" | Out-Null
 
+# ------------------------------------------------------- 0. stay awake, queue
+# A home engine is only useful while the machine is running, so while it is
+# plugged in we stop Windows from sleeping. The undo line is in the README.
+try {
+  powercfg /change standby-timeout-ac 0 | Out-Null
+  powercfg /change hibernate-timeout-ac 0 | Out-Null
+  powercfg /change disk-timeout-ac 0 | Out-Null
+  Ok "Sleep is off while the laptop is plugged in."
+} catch { Warn "Could not change the power settings. The engine still works, but the PC may sleep." }
+
+# Two requests at once, and the model stays in memory between them, so a second
+# visitor waits a moment instead of reloading the model.
+[Environment]::SetEnvironmentVariable("OLLAMA_NUM_PARALLEL", "2", "User")
+[Environment]::SetEnvironmentVariable("OLLAMA_MAX_QUEUE", "16", "User")
+[Environment]::SetEnvironmentVariable("OLLAMA_KEEP_ALIVE", "30m", "User")
+
 # ---------------------------------------------------------------- 1. runtime
 $ollama = (Get-Command ollama -ErrorAction SilentlyContinue)
 if (-not $ollama) {
@@ -118,14 +134,24 @@ while ($true) {
   $p = [System.Diagnostics.Process]::Start($psi)
 
   $registered = $false
+  $lastUrl = ""
+  $lastBeat = Get-Date
   while (-not $p.HasExited) {
     $line = $p.StandardError.ReadLine()
-    if ($null -eq $line) { Start-Sleep -Milliseconds 300; continue }
-    if ($line -match "https://[a-z0-9-]+\.trycloudflare\.com") {
-      $url = $Matches[0]
-      Log "tunnel $url"
-      Register $url
+    if ($null -ne $line -and $line -match "https://[a-z0-9-]+\.trycloudflare\.com") {
+      $lastUrl = $Matches[0]
+      Log "tunnel $lastUrl"
+      Register $lastUrl
       $registered = $true
+      $lastBeat = Get-Date
+    } else {
+      Start-Sleep -Milliseconds 300
+    }
+    # Re-register every ten minutes so the site recovers on its own after a
+    # network drop, a router reboot or a long sleep.
+    if ($lastUrl -and ((Get-Date) - $lastBeat).TotalMinutes -ge 10) {
+      Register $lastUrl
+      $lastBeat = Get-Date
     }
   }
   Log ("tunnel exited (registered=" + $registered + ")")
@@ -138,7 +164,7 @@ Set-Content -Path "$Root\vega-agent.ps1" -Value $agent -Encoding UTF8
 $action  = New-ScheduledTaskAction -Execute "powershell.exe" `
   -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Root\vega-agent.ps1`" -Server `"$Server`" -Token `"$Token`" -Root `"$Root`""
 $trigger = New-ScheduledTaskTrigger -AtLogOn
-$set     = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 2)
+$set     = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable
 Register-ScheduledTask -TaskName "NovaxAI Vega" -Action $action -Trigger $trigger -Settings $set -Force | Out-Null
 Ok "It will start by itself every time you sign in to Windows."
 

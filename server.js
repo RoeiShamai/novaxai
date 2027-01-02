@@ -1506,7 +1506,11 @@ async function handleChat(req, res) {
         const attemptCtrl = new AbortController();
         const relay = function () { try { attemptCtrl.abort(); } catch (e) {} };
         controller.signal.addEventListener('abort', relay);
-        const firstByte = setTimeout(relay, Number(process.env.ENGINE_FIRST_BYTE_MS || 18000));
+        const isLocal = candidate.id === 'vega';
+        const waitMs = isLocal
+          ? Number(process.env.LOCAL_FIRST_BYTE_MS || 90000)
+          : Number(process.env.ENGINE_FIRST_BYTE_MS || 18000);
+        const firstByte = setTimeout(relay, waitMs);
         let r;
         try {
           r = await callEngine(candidate, sendMessages.slice(-(profile.history || 20)), attemptCtrl.signal, systemPrompt);
