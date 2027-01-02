@@ -2478,7 +2478,11 @@ async function handle(req, res) {
       return;
     }
     const session = res.getHeader('Set-Cookie');
-    redirectWithCookie(res, '/app', String(session || '') + (session ? ', ' : '') + clearState);
+    // Two cookies must go out as two Set-Cookie headers. Joined with a comma
+    // they are one malformed header, and Safari drops the session with it.
+    res.setHeader('Set-Cookie', session ? [String(session), clearState] : [clearState]);
+    res.writeHead(302, { Location: '/app', 'Cache-Control': 'no-store' });
+    res.end();
     return;
   }
 
