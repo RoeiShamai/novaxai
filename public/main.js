@@ -47,6 +47,43 @@ async function api(url,body,consume,controller=new AbortController()){
  }catch(e){if(e instanceof ApiError)throw e;throw new ApiError(0,{error:'network',message:controller.signal.aborted?'הבקשה נעצרה.':'החיבור נכשל. נסו שוב.'})}
  finally{clearTimeout(timer)}
 }
+
+// One dialog for the whole site: the browser's own confirm() looks foreign next
+// to the rest of the design, cannot be themed, and on a phone it is a thin strip
+// at the top of the screen.
+function askConfirm(opts){
+ const o=opts||{};
+ return new Promise(resolve=>{
+  const veil=document.createElement('div');veil.className='nx-confirm-veil';
+  const box=document.createElement('div');box.className='nx-confirm';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
+  const h=document.createElement('h3');h.textContent=o.title||'לאשר?';
+  const p=document.createElement('p');p.textContent=o.body||'';
+  const row=document.createElement('div');row.className='nx-confirm-row';
+  const cancel=document.createElement('button');cancel.type='button';cancel.className='nx-confirm-cancel';cancel.textContent=o.cancelLabel||'ביטול';
+  const ok=document.createElement('button');ok.type='button';ok.className='nx-confirm-ok'+(o.danger===false?'':' danger');ok.textContent=o.confirmLabel||'אישור';
+  row.append(cancel,ok);
+  if(o.body)p;box.append(h);
+  if(o.body)box.append(p);
+  box.append(row);veil.append(box);document.body.append(veil);
+  const back=document.activeElement;
+  function close(result){
+   document.removeEventListener('keydown',onKey,true);
+   veil.remove();
+   try{if(back&&back.focus)back.focus()}catch(e){}
+   resolve(result);
+  }
+  function onKey(e){
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(false)}
+   else if(e.key==='Tab'){e.preventDefault();(document.activeElement===ok?cancel:ok).focus()}
+  }
+  veil.onclick=e=>{if(e.target===veil)close(false)};
+  cancel.onclick=()=>close(false);
+  ok.onclick=()=>close(true);
+  document.addEventListener('keydown',onKey,true);
+  requestAnimationFrame(()=>{veil.classList.add('in');ok.focus()});
+ });
+}
+
 function retry(el,e,fn){el.innerHTML=esc(e.message)+' <button data-retry>ניסיון נוסף</button>';$('button',el).onclick=fn}
 function session(user){
  $$('.login').forEach(el=>el.hidden=!!user);
@@ -393,11 +430,12 @@ if(page==='app'){
   if(!desktop.matches)openDrawer(false);bottom();if(desktop.matches)input.focus()
  }
  $('#fresh').onclick=()=>choose(null);
- $('#history').onclick=e=>{
+ $('#history').onclick=async e=>{
   const b=e.target.closest('button');if(!b||running||reading)return;
   const item=store.items[Number(b.value)];
   if(!b.classList.contains('icon'))return choose(item);
-  if(confirm('למחוק את השיחה?')){
+  const yes=await askConfirm({title:'למחוק את השיחה?',body:'השיחה תימחק מהמכשיר הזה ולא ניתן יהיה לשחזר אותה.',confirmLabel:'מחיקה',cancelLabel:'ביטול'});
+  if(yes){
    store.items=store.items.filter(t=>t!==item);store.save(store.items);
    if(active===item)choose(null);else historyList()
   }

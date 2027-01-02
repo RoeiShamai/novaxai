@@ -212,3 +212,28 @@ textarea:focus,textarea:focus-visible{outline:none;box-shadow:none;border:0;back
 @keyframes up-card{to{transform:none;opacity:1}}
 @keyframes up-badge{0%{transform:scale(.4) rotate(-14deg);opacity:0}100%{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){#gift,#upgrade,.up-card{transition:none}#upgrade.on .up-glow,#upgrade.on .up-ring,#upgrade.on .up-card,#upgrade.on .up-badge{animation:none;opacity:1;transform:none}}
+
+/* ---------- the site's own confirm dialog (replaces the browser's) ---------- */
+.nx-confirm-veil{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;
+ background:var(--veil);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+ opacity:0;transition:opacity .18s var(--ease-out,ease);padding:20px}
+.nx-confirm-veil.in{opacity:1}
+.nx-confirm{width:min(420px,100%);background:var(--card);color:var(--fg);border:1px solid var(--line);
+ border-radius:18px;padding:24px 24px 18px;box-shadow:0 30px 80px rgba(0,0,0,.45);
+ transform:translateY(8px) scale(.98);transition:transform .22s var(--ease-out,ease)}
+.nx-confirm-veil.in .nx-confirm{transform:none}
+.nx-confirm h3{margin:0 0 8px;font-size:19px;font-weight:800;letter-spacing:-.01em}
+.nx-confirm p{margin:0 0 20px;color:var(--muted);font-size:15px;line-height:1.5}
+.nx-confirm-row{display:flex;gap:10px;justify-content:flex-start}
+.nx-confirm-cancel,.nx-confirm-ok{min-block-size:44px;padding-inline:22px;border-radius:999px;border:1px solid var(--line);
+ background:transparent;color:var(--fg);font:inherit;font-weight:700;cursor:pointer;
+ transition:background-color .16s ease,color .16s ease,border-color .16s ease,transform .16s ease}
+.nx-confirm-cancel:hover{background:var(--input);border-color:var(--edge)}
+.nx-confirm-ok{background:var(--solid,#111);color:var(--inverse,#fff);border-color:transparent}
+.nx-confirm-ok.danger{background:#FF6B6B;color:#1a0000;border-color:transparent}
+.nx-confirm-ok:hover{transform:translateY(-1px)}
+.nx-confirm-cancel:focus-visible,.nx-confirm-ok:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.nx-confirm-veil,.nx-confirm{transition:none}}
+@media(max-width:520px){.nx-confirm{padding:20px 18px 14px;border-radius:16px}
+ .nx-confirm-row{flex-direction:row-reverse}
+ .nx-confirm-cancel,.nx-confirm-ok{flex:1;justify-content:center}}
