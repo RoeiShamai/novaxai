@@ -165,14 +165,28 @@ if ($Action -notmatch "^(worker|run)$") {
   Say ("Log file: " + $log)
   $self = $PSCommandPath
   if (-not $self) { $self = $MyInvocation.MyCommand.Path }
-  $psi = New-Object System.Diagnostics.ProcessStartInfo
-  $psi.FileName = "powershell.exe"
-  $psi.Arguments = ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Action worker' -f $self)
-  $psi.UseShellExecute = $false
-  $psi.CreateNoWindow = $true
-  try { $null = [System.Diagnostics.Process]::Start($psi) } catch {
-    Warn ("Could not start Vega: " + $_.Exception.Message)
-    exit 1
+  # Start-Process (shell execute) puts the worker in its own process tree, so
+  # closing this window cannot take it down. The old Process.Start with
+  # UseShellExecute=$false kept it tied to this console: closing the window ended
+  # the runner, which is exactly what happened to him once.
+  $argLine = ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Action worker' -f $self)
+  $launched = $false
+  try {
+    Start-Process -FilePath "powershell.exe" -ArgumentList $argLine -WindowStyle Hidden -ErrorAction Stop | Out-Null
+    $launched = $true
+  } catch {
+    Log ("Start-Process failed: " + $_.Exception.Message)
+  }
+  if (-not $launched) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = "powershell.exe"
+    $psi.Arguments = $argLine
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    try { $null = [System.Diagnostics.Process]::Start($psi) } catch {
+      Warn ("Could not start Vega: " + $_.Exception.Message)
+      exit 1
+    }
   }
   $deadline = (Get-Date).AddSeconds(150)
   $seen = ""

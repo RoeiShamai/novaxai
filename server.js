@@ -1752,8 +1752,11 @@ async function handleChat(req, res) {
         const relay = function () { try { attemptCtrl.abort(); } catch (e) {} };
         controller.signal.addEventListener('abort', relay);
         const isLocal = candidate.id === 'vega';
+        // A stalled engine must never hold a visitor for a minute and a half.
+        // The home machine gets a little longer than the cloud because a cold
+        // model can take a moment to load, but not 90 seconds.
         const waitMs = isLocal
-          ? Number(process.env.LOCAL_FIRST_BYTE_MS || 90000)
+          ? Number(process.env.LOCAL_FIRST_BYTE_MS || 25000)
           : Number(process.env.ENGINE_FIRST_BYTE_MS || 18000);
         const firstByte = setTimeout(relay, waitMs);
         let r;
@@ -1859,10 +1862,18 @@ async function handleChat(req, res) {
       const decoder = new TextDecoder();
       let buffer = '';
       let finishReason = null;
+      // If the engine goes silent mid-answer there is nothing to wait for: cut
+      // it loose and tell the visitor plainly instead of leaving the page
+      // spinning until the two minute cap.
+      const idleMs = Number(process.env.STREAM_IDLE_MS || (current && current.id === 'vega' ? 25000 : 35000));
+      let stalled = false;
+      let idleTimer = setTimeout(function () { stalled = true; try { reader.cancel(); } catch (e) {} }, idleMs);
       try {
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
+          clearTimeout(idleTimer);
+          idleTimer = setTimeout(function () { stalled = true; try { reader.cancel(); } catch (e) {} }, idleMs);
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split('\n');
           buffer = lines.pop() || '';
@@ -1888,6 +1899,16 @@ async function handleChat(req, res) {
       } catch (e) {
         // client closed or the upstream stream broke: keep whatever arrived
         stopped = true;
+      }
+      clearTimeout(idleTimer);
+
+      // Silence with nothing to show is not an answer: say so, and let the page
+      // offer a retry instead of spinning.
+      if (stalled && !produced) {
+        try {
+          res.write('data: ' + JSON.stringify({ error: 'stalled', message: 'המנוע לא ענה בזמן. נסו שוב, או בחרו מנוע אחר.' }) + '\n\n');
+        } catch (_) {}
+        break;
       }
 
       if (stopped) break;
