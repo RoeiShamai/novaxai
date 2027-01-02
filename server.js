@@ -582,9 +582,25 @@ async function probeLocal(engine) {
       LOCAL_PROBE.error = ('http ' + r.status + ' ' + body).trim();
     }
   } catch (e) {
-    LOCAL_PROBE.ok = false;
-    LOCAL_PROBE.code = 0;
-    LOCAL_PROBE.error = String((e && e.message) || 'failed').slice(0, 120);
+    // A tunnel hiccup lasts a second or two. Asking once more before calling the
+    // home machine offline keeps one bad round trip from hiding a working PC.
+    try {
+      await new Promise(function (r) { setTimeout(r, 700); });
+      const retryCtrl = new AbortController();
+      const retryTimer = setTimeout(function () { retryCtrl.abort(); }, 4000);
+      const modelsUrl2 = endpoint(engine.base).replace(/\/chat\/completions$/, '/models');
+      const headers2 = {};
+      if (engine.key && engine.key !== 'local') headers2['Authorization'] = 'Bearer ' + engine.key;
+      const r2 = await fetch(modelsUrl2, { headers: headers2, signal: retryCtrl.signal });
+      clearTimeout(retryTimer);
+      LOCAL_PROBE.ok = r2.ok;
+      LOCAL_PROBE.code = r2.status;
+      LOCAL_PROBE.error = r2.ok ? '' : ('http ' + r2.status);
+    } catch (e2) {
+      LOCAL_PROBE.ok = false;
+      LOCAL_PROBE.code = 0;
+      LOCAL_PROBE.error = String((e2 && e2.message) || (e && e.message) || 'failed').slice(0, 120);
+    }
   } finally {
     clearTimeout(timer);
     LOCAL_PROBE.checking = false;
@@ -594,7 +610,11 @@ async function probeLocal(engine) {
 
 function localUsable(engine) {
   if (!(engine.key && endpoint(engine.base) && engine.model)) return false;
-  if (Date.now() - LOCAL_PROBE.at > 60000) {
+  // While the machine answers, a check every minute is plenty. Once it fails,
+  // look again in five seconds: the tunnel comes back on its own, and waiting a
+  // full minute left visitors on a cloud fallback that was cooling down.
+  const ttl = LOCAL_PROBE.ok ? 60000 : 5000;
+  if (Date.now() - LOCAL_PROBE.at > ttl) {
     probeLocal(engine);
   }
   return LOCAL_PROBE.ok;
