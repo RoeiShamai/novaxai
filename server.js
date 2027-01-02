@@ -1752,7 +1752,7 @@ async function handleChat(req, res) {
   // the visitor actually picked. So the server writes this answer itself.
   if (identity && !wantSearch) {
     const named = BRAND.engines.filter(function (e) { return e.live; })
-      .map(function (e) { return e.name + ' — ' + e.role; });
+      .map(function (e) { return e.name + ' (' + String(e.role).replace(/\s*—\s*/g, ', ') + ')'; });
     const text = 'אני ' + BRAND.name + ', הבינה המלאכותית של ' + BRAND.name + '.\n\n'
       + 'באתר רצים שני מנועים: ' + named.join(', ') + '.\n\n'
       + 'בסרגל נבחר כרגע ' + profile.name + ', והוא זה שמשיב לך עכשיו.';
