@@ -244,6 +244,15 @@ function nowInIsrael() {
   }
 }
 
+// Greetings and pleasantries contain words like "today" but ask for nothing
+// current. Searching for them dragged war and news headlines into "how are you".
+const SMALL_TALK = /^\s*(היי|הי|שלום|אהלן|הלו|בוקר טוב|צהריים טובים|ערב טוב|לילה טוב|מה נשמע|מה שלומך|מה קורה|מה המצב|תודה|תודה רבה|סבבה|אוקיי|אוקי|בסדר|hi|hello|hey|thanks|thank you|ok|okay|good morning|good evening)[\s!.,?~-]*(אחי|גבר|חבר|כפרה|מה שלומך|מה נשמע|מה קורה|מה המצב|הכל טוב|הכל בסדר)?[\s!.,?~-]*$/i;
+function isSmallTalk(text) {
+  const t = String(text || '').trim();
+  if (!t || t.length > 60) return false;
+  return SMALL_TALK.test(t);
+}
+
 const SEARCH_HINTS = /(היום|הלילה|עכשיו|כרגע|אתמול|מחר|השבוע|החודש|השנה|חדשות|מזג|מחיר|מחירים|שער הדולר|בורסה|מטבע|עדכני|עדכנית|עדכניים|אחרון|אחרונה|האחרונות|מתי|מי זה|מי היא|מי הם|2026|2027|בחירות|מבצע|זמין|מלחמה|ספורט|תוצאות|latest|news|today|tonight|current|price|weather|who is|what happened|score|release)/i;
 
 function fetchWithTimeout(url, options, ms) {
@@ -438,6 +447,7 @@ function buildSystemPrompt(engineName, profile) {
     'כשמבקשים רשימה, תן רשימה קריאה ומלאה.',
     'התאריך והשעה בישראל כרגע: ' + nowInIsrael() + '. אל תזכיר תאריך או שעה ביוזמתך ואף פעם לא בפתיחת שיחה — רק אם המשתמש שואל בעצמו מה התאריך או מה השעה. ברכה כמו "היי" לא מקבלת תאריך.',
     'כשהשאלה דורשת מידע עדכני, השרת מריץ חיפוש אינטרנט ומצרף לך את התוצאות. אם צורפו תוצאות, הסתמך עליהן וציין שהמידע נכון למועד הזה. אם לא צורפו, אמור בפשטות שאין לך מידע עדכני על זה ואל תמציא.',
+    'בשיחה רגילה — ברכה, מה שלומך, תודה — ענה כמו בשיחה רגילה, קצר וחם. אל תזכיר חדשות, מבצעים צבאיים, מחירים או כל דבר אקטואלי שלא נשאלת עליו, גם אם הגיעו תוצאות חיפוש.',
     'אל תמציא עובדות. אם אתה לא יודע משהו או שחסר לך מידע עדכני, אמור זאת בפשטות.'
   ].concat(profile === 'nova-x' ? [
     'זה מצב העבודה החזק: לפני שאתה כותב את התשובה, חשוב לעומק ובשלבים על השאלה ועל הדרך הנכונה לענות, ואז כתוב תשובה מלאה ומפורטת יותר מהרגיל, עם דוגמאות כשזה עוזר.',
@@ -1686,7 +1696,8 @@ async function handleChat(req, res) {
   const lastText = lastUser && lastUser.content ? lastUser.content : '';
   const wantSearch = payload && payload.search === true;
   const searchSources = [];
-  if (lastText && (wantSearch || (lastText.length < 400 && SEARCH_HINTS.test(lastText)))) {
+  const smallTalk = isSmallTalk(lastText);
+  if (lastText && !smallTalk && (wantSearch || (lastText.length < 400 && SEARCH_HINTS.test(lastText)))) {
     try {
       const q = lastText.replace(/\s+/g, ' ').slice(0, 200);
       const results = await webSearch(q);
