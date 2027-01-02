@@ -91,3 +91,17 @@ html.nx-cur-on.cur-hot>.cur-dot{opacity:0}
  padding:12px 10px;border-radius:10px;text-align:start;inline-size:100%;cursor:pointer}
 #drawer>button.logout:hover{background:color-mix(in srgb,#ff6b6b 14%,transparent)}
 #drawer>button.logout svg{inline-size:18px;block-size:18px;flex:0 0 auto}
+
+/* ---- phone header menu: one full-width panel that slides, like the reference ---- */
+dialog#navigation{inset:0;inline-size:100%;block-size:100dvh;max-inline-size:none;max-block-size:none;margin:0;border:0;border-radius:0;
+ padding:24px 22px 40px;flex-direction:column;gap:6px;align-items:flex-start;background:var(--bg);color:var(--fg);
+ transform:translateX(100%);visibility:hidden;
+ transition:transform .8s cubic-bezier(.7,0,.2,1),visibility 0s linear .8s}
+dialog#navigation[open]{display:flex}
+dialog#navigation.nx-menu-in{transform:none;visibility:visible;
+ transition:transform .8s cubic-bezier(.7,0,.2,1),visibility 0s linear 0s}
+dialog#navigation::backdrop{background:transparent}
+dialog#navigation a,dialog#navigation button.logout{font-family:inherit;font-size:clamp(26px,7vw,40px);font-weight:700;
+ letter-spacing:-.03em;padding-block:10px;color:var(--fg);text-decoration:none;background:none;border:0;cursor:pointer;
+ text-align:start;inline-size:auto;opacity:1;transform:none;animation:none}
+@media(prefers-reduced-motion:reduce){dialog#navigation{transition:none}}

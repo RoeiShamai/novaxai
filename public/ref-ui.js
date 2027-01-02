@@ -42,6 +42,36 @@
     },true);
   })();
 
+  /* ---------------- phone header menu: slide in and out like the reference ---------------- */
+  (function(){
+    var dlg=document.getElementById('navigation');
+    if(!dlg)return;
+    var reduce=false;
+    try{reduce=window.matchMedia('(prefers-reduced-motion:reduce)').matches}catch(e){}
+    var DUR=800;
+    function openMenu(){
+      if(dlg.open)return;
+      dlg.classList.remove('nx-menu-out');
+      dlg.showModal();
+      if(reduce){dlg.classList.add('nx-menu-in');return}
+      requestAnimationFrame(function(){requestAnimationFrame(function(){dlg.classList.add('nx-menu-in')})});
+    }
+    function closeMenu(){
+      if(!dlg.open)return;
+      if(reduce){dlg.classList.remove('nx-menu-in');dlg.close();return}
+      dlg.classList.remove('nx-menu-in');
+      setTimeout(function(){if(dlg.open)dlg.close()},DUR);
+    }
+    document.addEventListener('click',function(e){
+      var t=e.target;
+      if(!t||!t.closest)return;
+      if(t.closest('[aria-controls="navigation"]')){e.preventDefault();e.stopPropagation();openMenu();return}
+      if(t.closest('#navigation .close')){e.preventDefault();e.stopPropagation();closeMenu();return}
+    },true);
+    dlg.addEventListener('cancel',function(e){e.preventDefault();closeMenu()});
+    dlg.addEventListener('close',function(){dlg.classList.remove('nx-menu-in')});
+  })();
+
   /* ---------------- log out to the bottom of the chat drawer ---------------- */
   (function(){
     var drawer=document.getElementById('drawer');
