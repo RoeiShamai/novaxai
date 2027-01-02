@@ -210,7 +210,16 @@ async function attachment(file){
   return {name:file.name,dataUrl:dataUrl,prefix:''}
  }
  if(file.size>1048576)throw Error('גודל הקובץ המרבי הוא מגה־בייט אחד.');
- if(/^(audio|video)\//.test(file.type||'')||/\.(mp3|m4a|wav|ogg|opus|mp4|mov)$/i.test(file.name))throw Error('הקלטות ווידאו עוד לא נתמכים — אפשר לשלוח תמונה, קובץ טקסט או לכתוב את השאלה. נעדכן בקרוב.');
+ if(/^(audio)\//.test(file.type||'')||/\.(mp3|m4a|wav|ogg|opus|webm)$/i.test(file.name)){
+  if(file.size>8388608)throw Error('גודל ההקלטה המרבי הוא 8 מגה־בייט.');
+  const dataUrl=await new Promise((resolve,reject)=>{
+   const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error('קריאת ההקלטה נכשלה.'));r.readAsDataURL(file)
+  });
+  const out=await api('/api/transcribe',{audio:dataUrl});
+  if(!out||!out.text)throw Error('לא הצלחתי לתמלל את ההקלטה.');
+  return {name:file.name,prefix:'',transcript:out.text}
+ }
+ if(/^(video)\//.test(file.type||'')||/\.(mp4|mov)$/i.test(file.name))throw Error('וידאו עוד לא נתמך — אפשר לשלוח תמונה, קובץ טקסט או הקלטה קולית.');
  if(!/\.(txt|md|csv|json|html|js|py|pdf)$/i.test(file.name))throw Error('אפשר לצרף רק קובצי טקסט או מסמך עם טקסט קריא.');
  const bytes=await new Promise((resolve,reject)=>{
   const r=new FileReader();r.onload=()=>resolve(new Uint8Array(r.result));r.onerror=()=>reject(Error('קריאת הקובץ נכשלה.'));r.readAsArrayBuffer(file)
@@ -325,7 +334,12 @@ if(page==='app'){
  file.onchange=async()=>{
   if(!file.files.length)return;
   reading=true;controls();notice.textContent='הקובץ בטעינה…';
-  try{attach(await attachment(file.files[0]));notice.textContent=''}
+  try{
+   const got=await attachment(file.files[0]);
+   if(got&&got.transcript){input.value=(input.value?input.value+' ':'')+got.transcript;resize();notice.textContent='';}
+   else attach(got);
+   notice.textContent=''
+  }
   catch(e){notice.textContent=e.message}
   finally{reading=false;file.value='';controls()}
  };

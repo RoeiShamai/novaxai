@@ -2039,6 +2039,45 @@ async function handle(req, res) {
     return;
   }
 
+  if (pathOnly === '/api/transcribe' && req.method === 'POST') {
+    const tUser = await currentUser(req);
+    if (!tUser) { sendJson(res, 401, { error: 'unauthorized', message: 'צריך להתחבר.' }); return; }
+    const tKey = process.env.GROQ_API_KEY || '';
+    if (!tKey) {
+      sendJson(res, 503, {
+        error: 'not_configured',
+        message: 'תמלול הקלטות עוד לא הופעל בשרת. אפשר לכתוב את השאלה בטקסט.'
+      });
+      return;
+    }
+    let tBody;
+    try { tBody = await readJson(req); } catch (e) { tBody = null; }
+    const audio = tBody && typeof tBody.audio === 'string' ? tBody.audio : '';
+    const m = audio.match(/^data:(audio\/[a-z0-9.+-]+);base64,(.+)$/i);
+    if (!m) { sendJson(res, 400, { error: 'bad_audio', message: 'לא התקבלה הקלטה תקינה.' }); return; }
+    if (audio.length > 12000000) { sendJson(res, 413, { error: 'too_large', message: 'ההקלטה ארוכה מדי. עד 8 מגה־בייט.' }); return; }
+    try {
+      const buf = Buffer.from(m[2], 'base64');
+      const form = new FormData();
+      form.append('file', new Blob([buf], { type: m[1] }), 'recording');
+      form.append('model', process.env.GROQ_STT_MODEL || 'whisper-large-v3');
+      form.append('language', 'he');
+      form.append('response_format', 'json');
+      const r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + tKey }, body: form
+      });
+      const out = await r.json().catch(() => null);
+      if (!r.ok) {
+        sendJson(res, 502, { error: 'stt_failed', message: 'התמלול נכשל כרגע. אפשר לכתוב את השאלה בטקסט.' });
+        return;
+      }
+      sendJson(res, 200, { text: String((out && out.text) || '').trim() });
+    } catch (e) {
+      sendJson(res, 502, { error: 'stt_failed', message: 'התמלול נכשל כרגע. אפשר לכתוב את השאלה בטקסט.' });
+    }
+    return;
+  }
+
   if (pathOnly === '/api/chat' && req.method === 'POST') {
     await handleChat(req, res);
     return;
