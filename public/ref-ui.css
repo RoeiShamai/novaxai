@@ -52,3 +52,22 @@ html.nx-cur-on.cur-hot>.cur-dot{opacity:0}
  ::view-transition-old(root){z-index:1}
  ::view-transition-new(root){z-index:2}
 }
+
+/* ---- drawer motion, matched to the reference menu (one long slide, strong ease-in-out) ---- */
+@media(min-width:1024px){
+ #app #drawer{transition:transform .8s cubic-bezier(.7,0,.2,1),visibility 0s linear .8s}
+ #app.open #drawer{transition:transform .8s cubic-bezier(.7,0,.2,1),visibility 0s linear 0s}
+}
+@media(max-width:1023px){
+ #app #drawer{transition:transform .55s cubic-bezier(.7,0,.2,1),visibility 0s linear .55s}
+ #app.open #drawer{transition:transform .55s cubic-bezier(.7,0,.2,1),visibility 0s linear 0s}
+}
+@media(prefers-reduced-motion:reduce){
+ #app #drawer,#app.open #drawer{transition:none}
+}
+
+/* ---- log out reads like every other menu item ---- */
+#drawer nav button.logout,#userMenu button.logout,#navigation button.logout{
+ font:inherit;font-size:inherit;font-weight:500;color:var(--fg);background:none;border:0;
+ padding:6px;text-align:start;inline-size:100%;cursor:pointer;border-radius:8px}
+#drawer nav button.logout:hover,#userMenu button.logout:hover,#navigation button.logout:hover{background:var(--line)}
