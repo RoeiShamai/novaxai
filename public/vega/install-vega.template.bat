@@ -9,7 +9,7 @@ echo   One-time setup. When it finishes you start the engine yourself
 echo   by typing:  novax
 echo.
 set "NOVAX_PS=%TEMP%\novax-vega-install.ps1"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$c = Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8; $i = $c.IndexOf('#' + 'PAYLOAD-START'); if ($i -lt 0) { exit 9 }; Set-Content -LiteralPath '%NOVAX_PS%' -Value $c.Substring($i + 13) -Encoding UTF8"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$c = Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8; $i = $c.IndexOf('#' + 'PAYLOAD-START'); if ($i -lt 0) { exit 9 }; $b = $c.Substring($i); $b = $b.Substring($b.IndexOf([char]10) + 1); Set-Content -LiteralPath '%NOVAX_PS%' -Value $b -Encoding UTF8"
 if errorlevel 1 (
   echo   Could not prepare the setup. Right-click this file, choose Properties,
   echo   tick Unblock, then run it again.
