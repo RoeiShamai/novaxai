@@ -1551,6 +1551,13 @@ async function handleChat(req, res) {
     return;
   }
   const profile = picked || PUBLIC_ENGINES[0];
+  if (!settingOn(cfg, 'engine_pub-' + profile.id, true) && !isAdmin(user)) {
+    sendJson(res, 503, {
+      error: 'engine_off',
+      message: 'המנוע ' + profile.name + ' בהפסקה קצרה. אפשר לנסות את המנוע השני, או לחזור בעוד כמה דקות.'
+    });
+    return;
+  }
   const image = (payload && typeof payload.image === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(payload.image) && payload.image.length < 6000000)
     ? payload.image : '';
   let chain = chainForPublic(profile);
@@ -2003,16 +2010,34 @@ async function handleAdmin(req, res, pathOnly) {
       users: users,
       promos: promos,
       gifts: gifts,
-      engines: ENGINES.map((e) => ({
-        id: e.id,
-        name: e.name,
-        desc: e.desc,
-        configured: Boolean(e.key && endpoint(e.base) && e.model),
-        on: cfg['engine_' + e.id] !== 'off',
-        remaining: engineRemaining(e),
-        limit: e.dailyLimit,
-        cooling: engineCooling(e)
-      })),
+      // The panel shows the product's two engines, not the plumbing behind them:
+      // both are served by the home machine, the cloud providers are the quiet backup.
+      engines: PUBLIC_ENGINES.map((p) => {
+        const chain = chainForPublic(p);
+        const local = vegaEngine();
+        const localUp = Boolean(local && engineReady(local));
+        let remaining = 0;
+        let limit = 0;
+        backupEngines().forEach((e) => {
+          const l = Number(e.dailyLimit) || 0;
+          if (l <= 0) return;
+          limit += l;
+          const r = engineRemaining(e);
+          remaining += Number.isFinite(r) ? r : l;
+        });
+        return {
+          id: 'pub-' + p.id,
+          name: p.name,
+          desc: p.desc,
+          plan: planLabelFor(p.minPlan),
+          configured: localUp || chain.length > 0,
+          local: localUp,
+          on: cfg['engine_pub-' + p.id] !== 'off',
+          remaining: limit > 0 ? remaining : null,
+          limit: limit,
+          cooling: false
+        };
+      }),
       switches: {
         chat: cfg.chat !== 'off',
         signups: cfg.signups !== 'off'
@@ -2027,7 +2052,7 @@ async function handleAdmin(req, res, pathOnly) {
     const body = await readJson(req);
     const key = String((body && body.key) || '');
     const on = Boolean(body && body.on);
-    const allowed = ['chat', 'signups'].concat(ENGINES.map((e) => 'engine_' + e.id));
+    const allowed = ['chat', 'signups'].concat(PUBLIC_ENGINES.map((p) => 'engine_pub-' + p.id));
     if (allowed.indexOf(key) === -1) {
       sendJson(res, 400, { error: 'bad_key', message: 'מתג לא מוכר.' });
       return;

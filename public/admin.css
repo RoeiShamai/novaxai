@@ -337,3 +337,21 @@
 #board progress::-webkit-progress-bar{background: rgba(255,255,255,.14); border-radius: 999px}
 #board progress::-webkit-progress-value{background: var(--fg); border-radius: 999px}
 #board progress::-moz-progress-bar{background: var(--fg); border-radius: 999px}
+
+/* ---------- phone: stacked cards fill the column ---------- */
+#board .hint{margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6}
+@media (max-width: 820px){
+  #board input[type="search"]{max-width: none; width: 100%}
+  #board .tbl, #board .tbl table{min-width: 0; table-layout: auto; width: 100%}
+  #board .tbl.users table, #board .tbl.gifts table, #board .tbl.promos table{min-width: 0}
+  #board .tbl th{width: auto}
+  #board .tbl td{overflow: visible; text-overflow: clip}
+  #board .mail{white-space: normal; overflow: visible; text-overflow: clip}
+  #board tbody tr{width: 100%; box-sizing: border-box; margin-inline: 0}
+  #board tbody td{width: 100%; box-sizing: border-box}
+}
+
+/* the panel itself must span the phone screen, not shrink to its content */
+@media (max-width: 900px){
+  .management{width: 100%; max-width: none; margin: 0}
+}
