@@ -456,6 +456,7 @@ function buildSystemPrompt(engineName, profile) {
     'אם המשתמש ביקש לבנות משהו, או אישר תוכנית ("יאללה", "תתחיל", "כן") — כתוב עכשיו את הקוד המלא והעובד בבת אחת. אל תחזור על התוכנית, אל תסכם אותה ואל תשאל שאלות נוספות לפני הקוד. תכנון קצר של שורה או שתיים, ואז הקוד.',
     'תן תשובה מלאה ומלאה עד הסוף. אל תקצר ואל תפצל את התשובה לחלקים כדי לחסוך מקום, ואל תבקש מהמשתמש לכתוב "המשך". אם התשובה ארוכה, פשוט תמשיך לכתוב אותה ברצף.',
     'אם המשתמש כותב "המשך" — תמשיך בדיוק מהנקודה שבה עצרת, בלי לחזור על מה שכבר נכתב ובלי הקדמות.',
+    'אם התשובה הקודמת נגמרה בתוך גוש קוד, "המשך" פירושו להמשיך את אותו גוש קוד מהתו המדויק שבו נפסק: בלי לפתוח גוש חדש, בלי לחזור על שורות קודמות, בלי תוכנית חדשה ובלי הצעה לשלבים נוספים. פשוט שארית הקוד.',
     'כשמבקשים רשימה, תן רשימה קריאה ומלאה.',
     'התאריך והשעה בישראל כרגע: ' + nowInIsrael() + '. אל תזכיר תאריך או שעה ביוזמתך ואף פעם לא בפתיחת שיחה — רק אם המשתמש שואל בעצמו מה התאריך או מה השעה. ברכה כמו "היי" לא מקבלת תאריך.',
     'כשהשאלה דורשת מידע עדכני, השרת מריץ חיפוש אינטרנט ומצרף לך את התוצאות. אם צורפו תוצאות, הסתמך עליהן וציין שהמידע נכון למועד הזה. אם לא צורפו, אמור בפשטות שאין לך מידע עדכני על זה ואל תמציא.',
@@ -560,7 +561,7 @@ const engineCooldown = new Map(); // engine id -> timestamp to try it again
 // Its availability is probed in the background and cached, so a visitor never
 // waits on a dead endpoint: when the probe fails the engine simply drops out of
 // the chain and the request falls through to the next one.
-const LOCAL_PROBE = { at: 0, ok: false, checking: false, id: 'vega', code: 0, error: '' };
+const LOCAL_PROBE = { at: 0, ok: false, checking: false, id: 'vega', code: 0, error: '', fails: 0 };
 // What the last real chat through the home engine cost, so "it hangs" can be
 // answered with numbers instead of a guess.
 const VEGA_LAST = { at: 0, firstMs: 0, totalMs: 0, ok: false, note: '' };
@@ -574,13 +575,14 @@ async function probeLocal(engine) {
   if (!(engine.key && endpoint(engine.base) && engine.model)) return;
   LOCAL_PROBE.checking = true;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const modelsUrl = endpoint(engine.base).replace(/\/chat\/completions$/, '/models');
     const headers = {};
     if (engine.key && engine.key !== 'local') headers['Authorization'] = 'Bearer ' + engine.key;
     const r = await fetch(modelsUrl, { headers, signal: controller.signal });
     LOCAL_PROBE.ok = r.ok;
+    LOCAL_PROBE.fails = r.ok ? 0 : LOCAL_PROBE.fails + 1;
     LOCAL_PROBE.code = r.status;
     LOCAL_PROBE.error = '';
     if (!r.ok) {
@@ -601,10 +603,12 @@ async function probeLocal(engine) {
       const r2 = await fetch(modelsUrl2, { headers: headers2, signal: retryCtrl.signal });
       clearTimeout(retryTimer);
       LOCAL_PROBE.ok = r2.ok;
+      LOCAL_PROBE.fails = r2.ok ? 0 : LOCAL_PROBE.fails + 1;
       LOCAL_PROBE.code = r2.status;
       LOCAL_PROBE.error = r2.ok ? '' : ('http ' + r2.status);
     } catch (e2) {
       LOCAL_PROBE.ok = false;
+      LOCAL_PROBE.fails = LOCAL_PROBE.fails + 1;
       LOCAL_PROBE.code = 0;
       LOCAL_PROBE.error = String((e2 && e2.message) || (e && e.message) || 'failed').slice(0, 120);
     }
@@ -627,7 +631,11 @@ function localUsable(engine) {
   if (Date.now() - LOCAL_PROBE.at > ttl) {
     probeLocal(engine);
   }
-  return LOCAL_PROBE.ok;
+  // One failed check while the machine is busy generating is not proof it is
+  // gone: only two failures in a row take it out of the chain.
+  if (LOCAL_PROBE.ok) return true;
+  if (LOCAL_PROBE.fails < 2 && LOCAL_PROBE.at) return true;
+  return false;
 }
 
 // ---- Gift codes -----------------------------------------------------------
