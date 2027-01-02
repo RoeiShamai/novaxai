@@ -564,6 +564,10 @@ const LOCAL_PROBE = { at: 0, ok: false, checking: false, id: 'vega', code: 0, er
 // What the last real chat through the home engine cost, so "it hangs" can be
 // answered with numbers instead of a guess.
 const VEGA_LAST = { at: 0, firstMs: 0, totalMs: 0, ok: false, note: '' };
+// Ollama answers one generation at a time and queues the rest. While a request
+// is in flight the home engine is skipped for new questions, so a stuck
+// generation cannot hold every visitor for half a minute.
+let vegaInFlight = 0;
 
 async function probeLocal(engine) {
   if (!engine || LOCAL_PROBE.checking) return;
@@ -1655,7 +1659,7 @@ function chainForPublic(pub) {
   const out = [];
   const seen = {};
   const ve = vegaEngine();
-  if (ve && engineReady(ve)) {
+  if (ve && engineReady(ve) && vegaInFlight === 0) {
     out.push(Object.assign({}, ve, { profile: pub.id, maxTokens: Math.max(ve.maxTokens || 4096, pub.maxTokens) }));
     seen[ve.id] = true;
   }
@@ -1922,14 +1926,16 @@ async function handleChat(req, res) {
         // anything. Cutting that at 25 seconds is what made a working machine
         // look broken.
         const waitMs = isLocal
-          ? Number(process.env.LOCAL_FIRST_BYTE_MS || 90000)
-          : Number(process.env.ENGINE_FIRST_BYTE_MS || 18000);
+          ? Number(process.env.LOCAL_FIRST_BYTE_MS || 30000)
+          : Number(process.env.ENGINE_FIRST_BYTE_MS || 12000);
         const firstByte = setTimeout(relay, waitMs);
         const attemptAt = Date.now();
         let r;
+        if (candidate.id === 'vega') vegaInFlight += 1;
         try {
           r = await callEngine(candidate, sendMessages.slice(-(profile.history || 20)), attemptCtrl.signal, systemPrompt);
         } finally {
+          if (candidate.id === 'vega') vegaInFlight = Math.max(0, vegaInFlight - 1);
           clearTimeout(firstByte);
           controller.signal.removeEventListener('abort', relay);
         }
