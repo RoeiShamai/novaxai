@@ -1787,7 +1787,10 @@ async function handleChat(req, res) {
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 120000);
+  // A long answer from the home machine is slow: a 500-word Hebrew article on a
+  // 3060 can pass two minutes, and cutting it there looks like a broken site.
+  const localInChain = chain.some(function (e) { return e.id === 'vega'; });
+  const timeout = setTimeout(() => controller.abort(), localInChain ? 300000 : 120000);
   req.on('close', () => controller.abort());
 
   let upstream = null;
