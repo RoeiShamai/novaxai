@@ -185,5 +185,6 @@ button:active{transform:scale(.985)}
   *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
 }
 
-/* Headline typeface, chosen by the owner: display face on the hero headline only. */
-.hero h1{font-family:"Secular One","Assistant",sans-serif;font-weight:400;letter-spacing:-.01em;line-height:1.1}
+/* Headline typeface, chosen by the owner: the site's own face, at the same
+   weight and spacing as the section headings, so the page reads as one family. */
+.hero h1{font-family:Assistant,Arial,sans-serif;font-weight:400;letter-spacing:-.035em;line-height:1.14}
