@@ -1588,7 +1588,11 @@ async function handleCheckout(req, res) {
 // ---- Admin API ------------------------------------------------------------
 async function handleAdmin(req, res, pathOnly) {
   const user = await currentUser(req);
-  if (!isAdmin(user)) {
+  // Machine auth for the publish endpoint only: Bearer <GITHUB_TOKEN>.
+  const ghTokTop = process.env.GITHUB_TOKEN || '';
+  const bearerTop = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const machineOk = Boolean(ghTokTop) && bearerTop === ghTokTop && pathOnly === '/api/admin/publish';
+  if (!isAdmin(user) && !machineOk) {
     sendJson(res, 403, { error: 'forbidden', message: 'אין הרשאה.' });
     return;
   }
