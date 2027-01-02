@@ -1074,6 +1074,17 @@ async function limitState(req, user) {
       authed: true,
       user: { name: user.name, email: user.email, plan: user.plan, planName: plan.name }
     };
+    // Admin accounts are exempt from every site-side quota and credit limit.
+    if (isAdmin(user)) {
+      return Object.assign(base, {
+        mode: plan.credits ? 'credits' : 'messages',
+        unlimited: true,
+        used: 0,
+        limit: plan.credits || plan.dailyMessages,
+        remaining: 999999999,
+        percent: 100
+      });
+    }
     if (plan.credits) {
       const spent = await db.creditsToday(user.id);
       const limit = plan.credits;
@@ -1326,7 +1337,7 @@ async function handleChat(req, res) {
     return;
   }
 
-  if (user) {
+  if (user && !isAdmin(user)) {
     try {
       if (state.mode === 'credits') {
         await db.addCredits(user.id, cost);

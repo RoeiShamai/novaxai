@@ -262,7 +262,7 @@ if(page==='app'){
  input.oninput=resize;
  function meters(){
   $('#today').innerHTML=ltr(num(usage.used))+' מתוך '+ltr(num(usage.limit))+' הודעות היום';
-  $('#meter').innerHTML=usage.mode==='credits'?('נשארו '+ltr(num(usage.percent))+'% מהיתרה היומית'):($('#today').innerHTML+' · נשארו '+ltr(num(usage.remaining)));controls()
+  $('#meter').innerHTML=usage.unlimited?'ללא הגבלה':(usage.mode==='credits'?('נשארו '+ltr(num(usage.percent))+'% מהיתרה היומית'):($('#today').innerHTML+' · נשארו '+ltr(num(usage.remaining))));controls()
  }
  async function status(){
   try{usage=await api('/api/status');quota=usage.message||'';canUpgrade=true;meters()}
