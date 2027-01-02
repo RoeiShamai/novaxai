@@ -2431,8 +2431,14 @@ async function handle(req, res) {
       nonce: nonce,
       prompt: 'select_account'
     });
+    // Google posts the token back to this site from google.com, which is a
+    // cross-site POST. A Lax cookie is not sent on that request, so the state
+    // check failed on every phone and the sign-in ended as "not completed".
+    // None + Secure is what a cross-site POST needs; on a plain-http local run
+    // it would be rejected, so there Lax stays.
+    const stateSameSite = COOKIE_SECURE ? 'None; Secure' : 'Lax';
     redirectWithCookie(res, 'https://accounts.google.com/o/oauth2/v2/auth?' + params.toString(),
-      'nx_gstate=' + state + '.' + nonce + '; Path=/; Max-Age=600; HttpOnly; SameSite=Lax' + (COOKIE_SECURE ? '; Secure' : ''));
+      'nx_gstate=' + state + '.' + nonce + '; Path=/; Max-Age=600; HttpOnly; SameSite=' + stateSameSite);
     return;
   }
 
@@ -2444,8 +2450,9 @@ async function handle(req, res) {
     const cookieParts = cookieRaw.split('.');
     const cookieState = cookieParts[0] || '';
     const cookieNonce = cookieParts[1] || '';
-    const clearState = 'nx_gstate=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax' + (COOKIE_SECURE ? '; Secure' : '');
+    const clearState = 'nx_gstate=; Path=/; Max-Age=0; HttpOnly; SameSite=' + (COOKIE_SECURE ? 'None; Secure' : 'Lax');
     if (!form.get('id_token') || !cookieState || String(form.get('state') || '') !== cookieState) {
+      console.error('[google] state check failed: token=' + Boolean(form.get('id_token')) + ' cookie=' + Boolean(cookieState) + ' stateMatch=' + (String(form.get('state') || '') === cookieState));
       redirectWithCookie(res, '/login?error=1', clearState);
       return;
     }
