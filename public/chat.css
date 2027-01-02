@@ -157,3 +157,10 @@ textarea:focus{outline:1px solid var(--edge);outline-offset:0;border-radius:12px
 .tools .icon{flex:0 0 auto}
 #dock fieldset{padding-block:8px}
 #notice:empty{display:none}
+
+/* dock must never clip its own controls */
+#app main{min-block-size:0}
+#scroll{min-block-size:0}
+#dock{flex:0 0 auto;max-height:none}
+#dock fieldset{max-block-size:calc(50dvh)}
+#dock textarea{max-block-size:28dvh;overflow:auto}

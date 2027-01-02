@@ -1336,11 +1336,14 @@ async function handleChat(req, res) {
   if (image) {
     chain = chain.filter(function (e) { return e.supportsImages; });
     if (!chain.length) {
+      const anyImage = ENGINES.some(function (e) { return e.supportsImages && engineReady(e) && engineAllowed(e, user); });
       sendJson(res, 400, {
         error: 'image_not_supported',
-        message: picked
-          ? 'המנוע הזה לא קורא תמונות. אפשר לבחור מנוע תומך תמונות או לשלוח את השאלה בטקסט.'
-          : 'כרגע אין מנוע זמין שקורא תמונות. נסו שוב מאוחר יותר או כתבו את השאלה בטקסט.',
+        message: picked && !picked.supportsImages
+          ? 'המנוע הזה לא קורא תמונות. בחרו מנוע שתומך בתמונות או כתבו את השאלה בטקסט.'
+          : (anyImage
+            ? 'המנוע שתומך בתמונות לא זמין כרגע. נסו שוב בעוד כמה דקות.'
+            : 'המנוע שתומך בתמונות לא זמין כרגע — המכסה שלו נגמרה להיום. אפשר לכתוב את השאלה בטקסט.'),
         upgrade: false
       });
       return;
