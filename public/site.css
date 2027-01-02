@@ -187,4 +187,4 @@ button:active{transform:scale(.985)}
 
 /* Headline typeface, chosen by the owner: the site's own face, at the same
    weight and spacing as the section headings, so the page reads as one family. */
-.hero h1{font-family:Assistant,Arial,sans-serif;font-weight:400;letter-spacing:-.035em;line-height:1.14}
+.hero h1{font-family:Assistant,Arial,sans-serif;font-weight:700;letter-spacing:-.035em;line-height:1.14}
