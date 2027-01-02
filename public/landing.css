@@ -126,7 +126,7 @@ dialog#navigation button.logout{font-family:inherit;font-size:clamp(26px,7vw,40p
 .hero .sky-light{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;opacity:0;
  transition:opacity .42s var(--ease-out);
  background:linear-gradient(180deg,#F7FAFD 0%,#EAF1F8 42%,#DCE8F2 74%,#D2DFEC 100%)}
-html[data-theme=light] .hero .sky-light{opacity:1}
+html[data-theme=light] .hero .sky-light{display:none}
 .hero>.sky-light{width:auto;margin-inline:0;inset-inline:0}
 html[data-theme=light] .hero canvas{opacity:0}
 html[data-theme=light] .hero h1 .hl::after{display:none}
