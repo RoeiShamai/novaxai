@@ -2560,7 +2560,10 @@ async function handle(req, res) {
         code: LOCAL_PROBE.code,
         error: LOCAL_PROBE.error,
         ageSeconds: LOCAL_PROBE.at ? Math.round((Date.now() - LOCAL_PROBE.at) / 1000) : null
-      }
+      },
+      // how many answers this home engine has served since the server started,
+      // so a chat can be confirmed to have come from it
+      served: engineState('vega').count
     });
     return;
   }
