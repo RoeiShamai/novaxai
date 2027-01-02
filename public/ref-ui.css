@@ -45,3 +45,10 @@ html.nx-cur-on.cur-hot>.cur-dot{opacity:0}
 .nx-bottom a{color:var(--muted);text-decoration:none;transition:color var(--dur-micro) var(--ease-out)}
 .nx-bottom a:hover{color:var(--fg)}
 @media(max-width:640px){.nx-top{flex-direction:column;gap:32px}.nx-cols{gap:40px}}
+
+/* ---- theme switch: the new colour is revealed as a circle from the button ---- */
+@media(prefers-reduced-motion:no-preference){
+ ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+ ::view-transition-old(root){z-index:1}
+ ::view-transition-new(root){z-index:2}
+}
