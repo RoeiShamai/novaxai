@@ -6,6 +6,13 @@
 <title>שיחה | NovaxAI</title>
 <script>try{if(localStorage.getItem('novax.theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<meta name="theme-color" content="#08080A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NovaxAI">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap">
 <link rel="stylesheet" href="/site.css">
 <link rel="stylesheet" href="/chat.css">
@@ -38,5 +45,6 @@
 <small id="meter" role="status" hidden></small><small id="hint">לשורה חדשה לוחצים על <bdi dir="ltr">Shift + Enter</bdi></small></div></main>
 
 <div id="toast" role="status" hidden></div>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}</script>
 </body>
 </html>
