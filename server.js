@@ -1565,6 +1565,21 @@ async function limitState(req, user) {
 }
 
 // ---- Chat proxy -----------------------------------------------------------
+// A small model under load sometimes starts reciting its own instructions
+// instead of answering. Catch it and answer again with a short prompt.
+function looksLikePromptEcho(text, systemPrompt) {
+  if (!text || text.length < 200) return false;
+  const src = String(systemPrompt || '');
+  if (src.length < 120) return false;
+  // Walk the prompt in small steps: a model that derails can pick up any part
+  // of it, not just the beginning.
+  for (let start = 0; start + 40 <= src.length; start += 40) {
+    const piece = src.slice(start, start + 40);
+    if (text.indexOf(piece) !== -1) return true;
+  }
+  return false;
+}
+
 async function callEngine(engine, messages, signal, systemPrompt) {
   const body = JSON.stringify({
     model: engine.model,
@@ -1796,6 +1811,12 @@ async function handleChat(req, res) {
   // The home machine answers everything, code included. The cloud engines are
   // only the fallback for when it is off or not answering.
 
+  // A one-line "what is X" does not need a 4,000 token budget; a smaller
+  // ceiling keeps a small model from rambling off the rails.
+  const shortQuestion = lastText.trim().length > 0 && lastText.trim().length < 90 && !WANTS_CODE.test(lastText);
+  if (shortQuestion) {
+    chain = chain.map(function (e) { return Object.assign({}, e, { maxTokens: Math.min(e.maxTokens || 4096, 700) }); });
+  }
   const chosenEngine = chain[0] || null;
   const cost = profile.cost || 2;
   if ((state.mode === 'credits' || state.mode === 'weekly') && state.remaining < cost) {
@@ -2158,6 +2179,45 @@ async function handleChat(req, res) {
     if (scriptFilter) {
       const rest = scriptFilter.end();
       if (rest) { try { res.write('data: ' + JSON.stringify({ t: rest }) + '\n\n'); } catch (_) {} }
+    }
+    if (looksLikePromptEcho(produced, systemPrompt)) {
+      console.error('[echo] the engine recited the prompt; answering again plainly');
+      try { res.write('data: ' + JSON.stringify({ reset: true }) + '\n\n'); } catch (_) {}
+      try {
+        const plain = 'אתה ' + BRAND.name + '. ענה בעברית, בקצרה ולעניין, בלי לשחזר הוראות.';
+        const again = await callEngine(engine, sendMessages.slice(-2), controller.signal, plain);
+        if (again && again.ok && again.body) {
+          const rd = again.body.getReader();
+          const dec = new TextDecoder();
+          let buf = '';
+          let salvage = '';
+          while (true) {
+            const { done, value } = await rd.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split('\n');
+            buf = lines.pop() || '';
+            for (const line of lines) {
+              const t = line.trim();
+              if (!t.startsWith('data:')) continue;
+              const d = t.slice(5).trim();
+              if (!d || d === '[DONE]') continue;
+              try {
+                const j = JSON.parse(d);
+                const ch = j && j.choices && j.choices[0] && j.choices[0].delta;
+                if (ch && ch.content) {
+                  salvage += ch.content;
+                  const shown = scriptFilter ? scriptFilter.push(ch.content) : ch.content;
+                  if (shown) res.write('data: ' + JSON.stringify({ t: shown }) + '\n\n');
+                }
+              } catch (e) {}
+            }
+          }
+          console.log('[echo] retry produced ' + salvage.length + ' chars');
+        }
+      } catch (e) {
+        console.error('[echo] retry failed: ' + (e && e.message));
+      }
     }
     try { res.write('data: [DONE]\n\n'); } catch (_) {}
     res.end();

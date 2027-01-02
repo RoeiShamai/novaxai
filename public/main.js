@@ -212,6 +212,7 @@ function markdown(text){
  }
  return html
 }
+let resetReply=null;
 async function stream(reader,append,meta){
  const decoder=new TextDecoder();let rest='';
  while(true){
@@ -222,7 +223,9 @@ async function stream(reader,append,meta){
    if(!line.startsWith('data:'))continue;
    const data=line.slice(5).trim();
    if(data==='[DONE]'){reader.cancel().catch(()=>{});return}
-   if(data){const item=JSON.parse(data);if(typeof item.t==='string')append(item.t);else if(meta)meta(item)}
+   if(data){const item=JSON.parse(data);
+    if(item.reset){try{if(typeof resetReply==='function')resetReply()}catch(e){}}
+    else if(typeof item.t==='string')append(item.t);else if(meta)meta(item)}
   }
   if(done)throw new Error()
  }
@@ -573,6 +576,9 @@ function startChatSync(email){
   running=new AbortController();stopped=false;dismiss();notice.textContent='';input.value='';sources=[];
   resize();
   const question=add(user),reply=add(answer);
+  // If the server decides the engine recited its instructions, it says so and
+  // starts the answer again; clear what was shown instead of mixing the two.
+  resetReply=()=>{answer.content='';reply.innerHTML='';gotToken=false};
   reply.innerHTML='<span class="thinking" role="status"><i></i><i></i><i></i><em>'+(searchOn?'בודק באינטרנט…':'חושב…')+'</em></span>';
   empty();follow=true;bottom();
   let frame=0,complete=false,timedOut=false,gotToken=false;
