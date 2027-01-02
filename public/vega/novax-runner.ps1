@@ -176,8 +176,9 @@ if ($Action -notmatch "^(worker|run)$") {
       exit 1
     }
   }
-  Warn "It is taking longer than usual, but Vega is still trying in the background."
-  Say "Type  novax status  in a minute to see how it is doing."
+  Warn "Vega is still starting in the background. The window did not wait for it."
+  Say "It is waiting for two things: the local model server on this PC, and the tunnel to the site."
+  Say "If the model server is not running, start it and then type:  novax status"
   Say ("Log file: " + $log)
   Start-Sleep -Seconds 3
   exit 0

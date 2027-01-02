@@ -1600,7 +1600,7 @@ async function handleChat(req, res) {
   const user = await currentUser(req);
   const cfg = await settings();
   if (!settingOn(cfg, 'chat', true) && !isAdmin(user)) {
-    sendJson(res, 503, { error: 'disabled', message: 'הצ׳אט מושבת כרגע לתחזוקה. נסו שוב בעוד כמה דקות.' });
+    sendJson(res, 503, { error: 'disabled', message: 'הצ׳אט מושבת לרגע. נסו שוב בעוד כמה דקות.' });
     return;
   }
   const state = await limitState(req, user);
@@ -1704,8 +1704,8 @@ async function handleChat(req, res) {
     const waitMs = soonestResetMs();
     const mins = Math.max(1, Math.ceil(waitMs / 60000));
     sendJson(res, 503, {
-      error: 'maintenance',
-      message: 'האתר בתחזוקה קצרה — המנועים לא זמינים כרגע. נסו שוב בעוד ' + mins + ' דקות.'
+      error: 'busy',
+      message: 'כל המנועים עמוסים כרגע. נסו שוב בעוד ' + mins + ' דקות.'
     });
     return;
   }
@@ -1762,9 +1762,9 @@ async function handleChat(req, res) {
           const j = await r.json();
           detail = (j && j.error && (j.error.message || j.error.code)) || '';
         } catch (_) { /* ignore */ }
-        if (r.status === 429) coolDown(candidate, 15 * 60 * 1000);
-        else if (r.status >= 500) coolDown(candidate, 90 * 1000);
-        else if (r.status >= 400) coolDown(candidate, 5 * 60 * 1000);
+        if (r.status === 429) coolDown(candidate, 60 * 1000);
+        else if (r.status >= 500) coolDown(candidate, 45 * 1000);
+        else if (r.status >= 400) coolDown(candidate, 2 * 60 * 1000);
         console.error('engine ' + candidate.id + ' responded ' + r.status +
           (attempt === 0 ? ' (retrying once)' : '') + (detail ? ': ' + String(detail).slice(0, 200) : ''));
         if (r.status >= 500 && attempt === 0) {
