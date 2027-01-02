@@ -51,9 +51,9 @@ textarea{display:block;background:none;resize:none;width:100%;padding:6px 10px;l
 textarea:focus,textarea:focus-visible{outline:none;box-shadow:none;border:0;background:none}
 .tools{gap:6px}
 .mic{margin-inline-start:auto}
-#engine,.search{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+#engine,.search{display:inline-flex;gap:5px;align-items:center;justify-content:center;white-space:nowrap;height:34px;padding:0 13px;line-height:1;box-sizing:border-box}
 #engine:after{content:'⌄'}
-.search svg{width:16px;height:16px}
+.search svg{width:15px;height:15px;flex:0 0 auto}
 #options{inset-block-end:58px;inset-inline-start:8px;max-height:50dvh;width:min(330px,95%);overflow:auto}
 #options small{display:block}
 #attachment:not([hidden]){display:inline-flex;align-items:center;max-width:100%}
@@ -68,7 +68,7 @@ textarea:focus,textarea:focus-visible{outline:none;box-shadow:none;border:0;back
  #app .actions{gap:0}
  .tools{gap:2px}
  .tools .icon{width:34px;min-block-size:36px}
- #engine,.search{font-size:12px;padding:7px;gap:3px}
+ #engine,.search{font-size:12px;padding:0 9px;gap:3px;height:30px}
  #thread{font-size:16px}
  #dock{padding-block-end:8px}
  #empty{padding-block:16px}
