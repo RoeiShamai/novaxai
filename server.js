@@ -1687,15 +1687,8 @@ async function handleChat(req, res) {
   const lastUser = messages[messages.length - 1];
   const lastText = lastUser && lastUser.content ? lastUser.content : '';
 
-  // Code and build requests are the one place where the local engine hurts:
-  // it is slow and tends to answer with another plan. Those go to the strongest
-  // cloud engine first; everything else still prefers the home machine.
-  if (WANTS_CODE.test(lastText)) {
-    const heavy = chain.find(function (e) { return e.id === 'quasar'; });
-    const rest = chain.filter(function (e) { return e.id !== 'quasar' && e.id !== 'vega'; });
-    const local = chain.filter(function (e) { return e.id === 'vega'; });
-    if (heavy) chain = [heavy].concat(rest, local);
-  }
+  // The home machine answers everything, code included. The cloud engines are
+  // only the fallback for when it is off or not answering.
 
   const chosenEngine = chain[0] || null;
   const cost = profile.cost || 2;
@@ -1804,7 +1797,11 @@ async function handleChat(req, res) {
   for (const candidate of chain) {
     // Two attempts per engine: a provider 5xx or a dropped connection is often
     // transient, and a visitor should not see a failure for one bad round trip.
-    for (let attempt = 0; attempt < 2; attempt++) {
+    // One attempt for the home machine: a sleeping PC or a dead tunnel will not
+    // fix itself in the next 25 seconds, and the visitor should reach a cloud
+    // engine quickly instead of watching a cursor.
+    const maxAttempts = candidate.id === 'vega' ? 1 : 2;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       try {
         // Give each engine about 18 seconds to start answering, then move on.
         const attemptCtrl = new AbortController();
@@ -1847,7 +1844,7 @@ async function handleChat(req, res) {
         }
       } catch (e) {
         if (controller.signal.aborted) break;
-        coolDown(candidate, 60 * 1000);
+        coolDown(candidate, candidate.id === 'vega' ? 8 * 1000 : 60 * 1000);
         console.error('engine ' + candidate.id + ' unreachable: ' + (e && e.message ? e.message : e));
         if (attempt === 0) {
           await new Promise((resolve) => setTimeout(resolve, 500));

@@ -508,7 +508,7 @@ if(page==='app'){
   let frame=0,complete=false,timedOut=false,gotToken=false;
   function update(){frame=0;reply.innerHTML=markdown(answer.content);bottom()}
   // A stalled engine must not leave the page sitting on the cursor forever.
-  const guard=setTimeout(()=>{if(!gotToken){timedOut=true;try{running&&running.abort()}catch(e){}}},45000);
+  const guard=setTimeout(()=>{if(!gotToken){timedOut=true;try{running&&running.abort()}catch(e){}}},60000);
   try{
    await api('/api/chat',body,reader=>stream(reader,t=>{if(!gotToken){gotToken=true;reply.classList.add('streaming')}clearTimeout(guard);answer.content+=t;if(!frame)frame=requestAnimationFrame(update)},item=>{if(item&&item.sources)sources=item.sources}),running);
    if(!answer.content.trim())throw new ApiError(0,{message:'לא התקבלה תשובה. נסו שוב.'});
