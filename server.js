@@ -617,6 +617,9 @@ async function probeLocal(engine) {
 
 function localUsable(engine) {
   if (!(engine.key && endpoint(engine.base) && engine.model)) return false;
+  // Nothing measured yet (fresh process, right after a deploy): try the home
+  // machine rather than declaring it offline, and measure in the background.
+  if (!LOCAL_PROBE.at) { probeLocal(engine); return true; }
   // While the machine answers, a check every minute is plenty. Once it fails,
   // look again in five seconds: the tunnel comes back on its own, and waiting a
   // full minute left visitors on a cloud fallback that was cooling down.
@@ -3125,5 +3128,12 @@ db.init().then(async () => {
   server.listen(PORT, () => {
     console.log(SITE_NAME + ' listening on port ' + PORT + '; storage: ' + db.mode + '; ready engines: ' +
       (ENGINES.filter(engineReady).map((e) => e.id).join(', ') || 'none'));
+    // Measure the home engine straight away, so the first visitor after a
+    // deploy does not land in a window where nothing is known about it.
+    const ve = vegaEngine();
+    if (ve && ve.base) {
+      setTimeout(function () { probeLocal(ve); }, 500);
+      setInterval(function () { probeLocal(ve); }, 20000);
+    }
   });
 });
