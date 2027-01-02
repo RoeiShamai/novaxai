@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>בינה מלאכותית בעברית | NovaxAI</title>
+<script>try{if(localStorage.getItem('novax.theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap">
+<link rel="stylesheet" href="/site.css">
+
+<script defer src="/main.js"></script>
+<script defer src="/account.js"></script>
+</head>
+<body id="index">
+<header class="top"><div class="wrap row"><a class="brand" href="/" dir="ltr"><span>Novax<span>AI</span></span><b aria-hidden="true"><svg viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></svg></b></a><nav><a href="/#why">למה אנחנו</a><a href="/plans">חבילות</a></nav><div class="actions row"><button class="icon theme" aria-label="החלפת ערכת צבעים"></button><a class="login" href="/login">התחברות</a><a class="btn primary" data-start href="/signup">התחל בחינם</a><button class="icon mobile" data-icon="menu" aria-label="פתיחת תפריט" aria-controls="navigation"></button></div></div></header>
+<dialog id="navigation"><button class="icon close" data-icon="close" aria-label="סגירה"></button><a href="/#why">למה אנחנו</a><a href="/plans">חבילות</a><a href="/login" class="login">התחברות</a><a href="/account">חשבון</a><button class="logout" hidden>התנתקות</button></dialog>
+<main>
+<section class="hero"><canvas aria-hidden="true"></canvas><div>
+<h1>בינה מלאכותית בעברית.<br>בלי צנזורה.</h1>
+<p>שואלים בעברית ומקבלים תשובה ישירה, בלי תרגום מאנגלית.</p>
+<a class="btn primary big" data-start href="/signup">התחל בחינם</a><small id="landingMeter"></small>
+</div></section>
+<div class="wrap">
+<section><h2>כל מה שצריך כדי לחשוב, לכתוב ולבנות</h2>
+<div class="grid steps">
+<article><i data-icon="person"></i><h3>פותחים חשבון</h3><p>נרשמים עם שם, כתובת דוא״ל וסיסמה.</p></article>
+<article><i data-icon="talk"></i><h3>שואלים בעברית</h3><p>כותבים כמו שמדברים, בכל נושא שמעניין אתכם.</p></article>
+<article><i data-icon="history"></i><h3>ממשיכים מאיפה שעצרתם</h3><p>בוחרים שיחה קודמת וממשיכים באותו הקשר.</p></article>
+</div></section>
+<section id="why"><h2>למה לבחור בנו?</h2><div class="grid">
+<article><h3>עברית טבעית</h3><p>גם סלנג וקיצורים הם חלק מהשיחה.</p></article>
+<article><h3>תשובות ישירות</h3><p>ניגשים לשאלה בלי הקדמות מיותרות.</p></article>
+<article><h3>מקום לעבודה</h3><p>אפשר לצרף טקסט, לערוך מסמך ולכתוב קוד.</p></article>
+</div></section>
+<section><h2>חבילות</h2><div id="cards" class="grid" aria-live="polite">החבילות בטעינה…</div><p id="payment" hidden>התשלום עדיין לא מחובר. בחירת חבילה בתשלום רק רושמת בקשה, ללא חיוב.</p><div role="status" id="receipt"></div><a class="under" href="/plans">להשוואת החבילות</a></section>
+<section class="faq"><h2>שאלות נפוצות</h2><details><summary>כמה זה עולה?</summary><p>אפשר להתחיל בחינם. המחירים והמכסות מופיעים בחבילות.</p></details><details><summary>איך שומרים על הפרטיות?</summary><p>תוכן ההודעה והקבצים המצורפים נשלח לשרת. מומלץ להשמיט פרטים רגישים ולמחוק שיחות במחשב משותף.</p></details><details><summary>מה קורה כשמגיעים למכסה?</summary><p>אפשר לחכות לחידוש המכסה היומית. מונה ההודעות מופיע מתחת לשדה הכתיבה.</p></details><details><summary>אפשר לכתוב בעברית מדוברת?</summary><p>כן. אפשר לשאול בשפה יומיומית ולבקש תשובה רשמית או קלילה.</p></details><details><summary>איך מצרפים קובץ?</summary><p>לוחצים על סמל האטב בשיחה ובוחרים קובץ טקסט קריא.</p></details><details><summary>איך מבטלים?</summary><p>כרגע אין חיוב פעיל. לביטול בקשת שדרוג אפשר לפנות לתמיכה.</p></details></section>
+</div></main>
+<footer><div class="wrap row"><a class="brand" href="/" dir="ltr"><span>Novax<span>AI</span></span><b aria-hidden="true"><svg viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></svg></b></a><a href="/plans">חבילות</a><a href="/account">חשבון</a><button class="logout" hidden>התנתקות</button><small>כל הזכויות שמורות ל־NovaxAI.</small></div></footer>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
