@@ -354,19 +354,23 @@ if(page==='app'){
   running=new AbortController();stopped=false;dismiss();notice.textContent='';input.value='';resize();
   const question=add(user),reply=add(answer);
   reply.classList.add('streaming');empty();follow=true;bottom();
-  let frame=0,complete=false;
+  let frame=0,complete=false,timedOut=false,gotToken=false;
   function update(){frame=0;reply.innerHTML=markdown(answer.content);bottom()}
+  // A stalled engine must not leave the page sitting on the cursor forever.
+  const guard=setTimeout(()=>{if(!gotToken){timedOut=true;try{running&&running.abort()}catch(e){}}},45000);
   try{
-   await api('/api/chat',body,reader=>stream(reader,t=>{answer.content+=t;if(!frame)frame=requestAnimationFrame(update)}),running);
+   await api('/api/chat',body,reader=>stream(reader,t=>{gotToken=true;clearTimeout(guard);answer.content+=t;if(!frame)frame=requestAnimationFrame(update)}),running);
    if(!answer.content.trim())throw new ApiError(0,{message:'לא התקבלה תשובה. נסו שוב.'});
    complete=true
   }catch(e){
+   clearTimeout(guard);
    if(!stopped){
-    notice.textContent=e.message;
+    notice.textContent=timedOut?'המנוע לא ענה בזמן. אפשר לנסות שוב או לבחור מנוע אחר.':(e.message||'החיבור נקטע. נסו שוב.');
     if(e.remaining===0){quota=e.message;canUpgrade=e.upgrade===true;usage.remaining=0;meters()}
     else if(e.upgrade)notice.insertAdjacentHTML('beforeend',' <a href="/plans">שדרג</a>')
    }
   }finally{
+   clearTimeout(guard);
    cancelAnimationFrame(frame);reply.classList.remove('streaming');
    if(complete||(stopped&&answer.content)){
     update();save(user,answer,original.trim()||attached?.name||content);attach(null)
