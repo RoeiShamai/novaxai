@@ -1528,17 +1528,34 @@ function vegaEngine() {
   return ENGINES.find(function (e) { return e.id === 'vega'; });
 }
 
+// Every engine that can answer when the home machine is off. Pulsar is in this
+// list on purpose: it used to be missing, so a day when the two cloud backups
+// were out left the site answering "maintenance" while a working engine sat
+// there ready.
 function backupEngines() {
-  return ['comet', 'quasar']
+  return ['quasar', 'comet', 'pulsar']
     .map(function (id) { return ENGINES.find(function (e) { return e.id === id; }); })
     .filter(function (e) { return e && engineReady(e); });
 }
 
 function chainForPublic(pub) {
   const out = [];
+  const seen = {};
   const ve = vegaEngine();
-  if (ve && engineReady(ve)) out.push(Object.assign({}, ve, { profile: pub.id, maxTokens: Math.max(ve.maxTokens || 4096, pub.maxTokens) }));
+  if (ve && engineReady(ve)) {
+    out.push(Object.assign({}, ve, { profile: pub.id, maxTokens: Math.max(ve.maxTokens || 4096, pub.maxTokens) }));
+    seen[ve.id] = true;
+  }
+  // The picked engine goes first, then the rest as backup. Nova X runs on the
+  // heavy engine; Pulsar 1.0 on the fast one.
+  const own = ENGINES.find(function (e) { return e.id === (pub.id === 'nova-x' ? 'quasar' : 'pulsar'); });
+  if (own && engineReady(own)) {
+    out.push(Object.assign({}, own, { profile: pub.id, maxTokens: Math.max(own.maxTokens || 4096, pub.maxTokens) }));
+    seen[own.id] = true;
+  }
   backupEngines().forEach(function (e) {
+    if (seen[e.id]) return;
+    seen[e.id] = true;
     out.push(Object.assign({}, e, { profile: pub.id, maxTokens: Math.max(e.maxTokens || 4096, pub.maxTokens) }));
   });
   return out;
