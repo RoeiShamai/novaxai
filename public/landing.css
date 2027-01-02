@@ -6,7 +6,7 @@ body,.top,article,.btn,.faq details{transition:background-color var(--dur-theme)
 
 /* ---------- hero ---------- */
 .hero{position:relative;overflow:hidden;padding:clamp(72px,11vh,150px) 0 clamp(64px,9vh,120px);border-block-end:1px solid var(--line)}
-.hero>div{position:relative;z-index:2;width:min(1520px,92%);margin-inline:auto}
+.hero>div{position:relative;z-index:2;width:min(1520px,92%);margin-inline:auto;text-align:start}
 .hero canvas{position:absolute;inset:0;z-index:0;opacity:.5}
 html[data-theme=light] .hero canvas{opacity:.16}
 .hero .ghost{position:absolute;inset-block-start:50%;inset-inline-end:-.03em;z-index:1;translate:0 -50%;
@@ -71,7 +71,7 @@ dialog#navigation .icon.close{margin-inline-start:auto}
 @keyframes menu-rise{to{opacity:1;transform:none}}
 @media(max-width:560px){
  .hero{padding-block:clamp(44px,7vh,72px) clamp(48px,7vh,72px)}
- .hero .ghost{font-size:clamp(150px,44vw,190px);inset-inline-end:-.14em;opacity:.8}
+ .hero .ghost{font-size:clamp(130px,38vw,160px);inset-inline-end:-.46em;inset-block-start:38%;opacity:.75}
  .hero .meta{margin-block-end:18px}
  .hero h1{margin-block-end:18px}
  .hero p.lead{margin-block-end:30px}

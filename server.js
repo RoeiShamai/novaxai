@@ -2453,7 +2453,7 @@ async function handle(req, res) {
     const clearState = 'nx_gstate=; Path=/; Max-Age=0; HttpOnly; SameSite=' + (COOKIE_SECURE ? 'None; Secure' : 'Lax');
     if (!form.get('id_token') || !cookieState || String(form.get('state') || '') !== cookieState) {
       console.error('[google] state check failed: token=' + Boolean(form.get('id_token')) + ' cookie=' + Boolean(cookieState) + ' stateMatch=' + (String(form.get('state') || '') === cookieState));
-      redirectWithCookie(res, '/login?error=1', clearState);
+      redirectWithCookie(res, '/login?error=1&r=state', clearState);
       return;
     }
     let payload;
@@ -2462,7 +2462,7 @@ async function handle(req, res) {
       if (!cookieNonce || String(payload.nonce || '') !== cookieNonce) throw new Error('nonce mismatch');
     } catch (e) {
       console.error('[google] callback token rejected: ' + (e && e.message));
-      redirectWithCookie(res, '/login?error=1', clearState);
+      redirectWithCookie(res, '/login?error=1&r=token', clearState);
       return;
     }
     let result;
@@ -2470,11 +2470,11 @@ async function handle(req, res) {
       result = await signInWithGoogleProfile(payload, res);
     } catch (e) {
       console.error('[google] callback failed: ' + (e && e.message));
-      redirectWithCookie(res, '/login?error=1', clearState);
+      redirectWithCookie(res, '/login?error=1&r=signin', clearState);
       return;
     }
     if (result.error) {
-      redirectWithCookie(res, '/login?error=1', clearState);
+      redirectWithCookie(res, '/login?error=1&r=signin', clearState);
       return;
     }
     const session = res.getHeader('Set-Cookie');
