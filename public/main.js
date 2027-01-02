@@ -168,8 +168,15 @@
     var out = '';
     for (var i = 0; i < parts.length; i++) {
       if (i % 2 === 1) {
-        var code = parts[i].replace(/^[a-zA-Z0-9+#._-]*\n/, '');
-        out += '<pre><code>' + esc(code.replace(/\n$/, '')) + '</code></pre>';
+        var raw = parts[i];
+        var nl = raw.indexOf('\n');
+        var first = nl === -1 ? raw.trim() : raw.slice(0, nl).trim();
+        var lang = /^[a-zA-Z0-9+#._-]{1,15}$/.test(first) ? first : '';
+        var code = lang ? raw.slice(nl + 1) : raw;
+        out += '<div class="code-block">' +
+          '<div class="code-head"><span class="code-lang">' + esc(lang || 'קוד') + '</span>' +
+          '<button type="button" class="code-copy">העתקה</button></div>' +
+          '<pre><code>' + esc(code.replace(/\n$/, '')) + '</code></pre></div>';
       } else {
         out += renderText(parts[i]);
       }
@@ -218,6 +225,44 @@
     tools.appendChild(btn);
     wrap.appendChild(tools);
   }
+  function copyText(text, btn) {
+    function done() {
+      if (!btn) return;
+      var old = btn.textContent;
+      btn.textContent = 'הועתק';
+      setTimeout(function () { btn.textContent = old; }, 1500);
+    }
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        done();
+      } catch (e) {}
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(fallback);
+    } else {
+      fallback();
+    }
+  }
+  el.messages.addEventListener('click', function (ev) {
+    var target = ev.target;
+    var btn = target && target.closest ? target.closest('.code-copy') : null;
+    if (!btn) return;
+    var block = btn.closest('.code-block');
+    var code = block ? block.querySelector('code') : null;
+    if (!code) return;
+    ev.preventDefault();
+    copyText(code.textContent, btn);
+  });
+
   function renderThread() {
     var chat = activeChat();
     el.messages.innerHTML = '';
