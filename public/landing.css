@@ -129,7 +129,6 @@ dialog#navigation button.logout{font-family:inherit;font-size:clamp(26px,7vw,40p
 html[data-theme=light] .hero .sky-light{display:none}
 .hero>.sky-light{width:auto;margin-inline:0;inset-inline:0}
 html[data-theme=light] .hero canvas{opacity:0}
-html[data-theme=light] .hero h1 .hl::after{display:none}
 .sky-light .cloud{position:absolute;border-radius:50%;filter:blur(11px);will-change:transform;
  background:
   radial-gradient(58% 96% at 22% 68%,rgba(255,255,255,.99),rgba(255,255,255,0) 72%),
