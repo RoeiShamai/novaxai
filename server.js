@@ -540,7 +540,7 @@ const engineCooldown = new Map(); // engine id -> timestamp to try it again
 // Its availability is probed in the background and cached, so a visitor never
 // waits on a dead endpoint: when the probe fails the engine simply drops out of
 // the chain and the request falls through to the next one.
-const LOCAL_PROBE = { at: 0, ok: false, checking: false, id: 'vega' };
+const LOCAL_PROBE = { at: 0, ok: false, checking: false, id: 'vega', code: 0, error: '' };
 
 async function probeLocal(engine) {
   if (!engine || LOCAL_PROBE.checking) return;
@@ -554,8 +554,12 @@ async function probeLocal(engine) {
     if (engine.key && engine.key !== 'local') headers['Authorization'] = 'Bearer ' + engine.key;
     const r = await fetch(modelsUrl, { headers, signal: controller.signal });
     LOCAL_PROBE.ok = r.ok;
+    LOCAL_PROBE.code = r.status;
+    LOCAL_PROBE.error = r.ok ? '' : 'http ' + r.status;
   } catch (e) {
     LOCAL_PROBE.ok = false;
+    LOCAL_PROBE.code = 0;
+    LOCAL_PROBE.error = String((e && e.message) || 'failed').slice(0, 120);
   } finally {
     clearTimeout(timer);
     LOCAL_PROBE.checking = false;
@@ -2534,7 +2538,14 @@ async function handle(req, res) {
     const ve = ENGINES.find(function (e) { return e.id === 'vega'; });
     sendJson(res, 200, {
       configured: Boolean(ve && ve.base),
-      online: Boolean(ve && engineReady(ve))
+      online: Boolean(ve && engineReady(ve)),
+      // why the home engine is or is not usable, without exposing its address
+      probe: {
+        ok: Boolean(LOCAL_PROBE.ok),
+        code: LOCAL_PROBE.code,
+        error: LOCAL_PROBE.error,
+        ageSeconds: LOCAL_PROBE.at ? Math.round((Date.now() - LOCAL_PROBE.at) / 1000) : null
+      }
     });
     return;
   }
