@@ -115,3 +115,9 @@ dialog#navigation .icon.close{margin-inline-start:auto}
 
 /* the steps section lost its heading: keep its top edge tidy */
 .steps-sec{padding-block-start:clamp(40px,4.6vw,68px)}
+
+/* log out inside the phone menu: same size, weight and rise as the links beside it */
+dialog#navigation button.logout{font-family:inherit;font-size:clamp(26px,7vw,40px);font-weight:700;letter-spacing:-.03em;
+ padding-block:10px;text-align:start;inline-size:100%;background:none;border:0;color:var(--fg);cursor:pointer;
+ opacity:0;transform:translateY(14px);animation:menu-rise var(--dur-fill) var(--ease-out) forwards;animation-delay:.28s}
+@media(prefers-reduced-motion:reduce){dialog#navigation button.logout{animation:none;opacity:1;transform:none}}

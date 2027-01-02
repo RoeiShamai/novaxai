@@ -42,6 +42,43 @@
     },true);
   })();
 
+  /* ---------------- log out to the bottom of the chat drawer ---------------- */
+  (function(){
+    var drawer=document.getElementById('drawer');
+    if(!drawer)return;
+    var lo=drawer.querySelector('.logout');
+    if(!lo)return;
+    if(lo.parentElement===drawer)return;
+    lo.setAttribute('data-nx-moved','1');
+    if(!lo.querySelector('svg')){
+      lo.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg>');
+    }
+    drawer.appendChild(lo);
+  })();
+
+  /* ---------------- scroll reveals on the inner pages ---------------- */
+  // The landing page runs its own reveal in landing.js; this covers plans, login,
+  // account and admin. Nothing is hidden unless this script runs, and anything the
+  // observer misses is revealed a moment later, so content can never be lost.
+  (function(){
+    if(document.querySelector('.hero'))return;
+    if(!('IntersectionObserver' in window))return;
+    if(window.matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+    var els=[].slice.call(document.querySelectorAll('main > section, main h1'));
+    if(!els.length)return;
+    try{
+      var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.08,rootMargin:'0px 0px -4% 0px'});
+      els.forEach(function(el){el.classList.add('rv');io.observe(el)});
+      setTimeout(function(){
+        els.forEach(function(el){
+          if(el.classList.contains('in'))return;
+          var r=el.getBoundingClientRect();
+          if(r.top<window.innerHeight&&r.bottom>0)el.classList.add('in');
+        });
+      },1200);
+    }catch(err){els.forEach(function(el){el.classList.remove('rv')})}
+  })();
+
   /* ---------------- custom pointer ---------------- */
   // A custom pointer is decoration, never a requirement: with reduced motion,
   // a touch screen or a pen, the normal pointer is left alone.

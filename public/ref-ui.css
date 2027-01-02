@@ -71,3 +71,23 @@ html.nx-cur-on.cur-hot>.cur-dot{opacity:0}
  font:inherit;font-size:inherit;font-weight:500;color:var(--fg);background:none;border:0;
  padding:6px;text-align:start;inline-size:100%;cursor:pointer;border-radius:8px}
 #drawer nav button.logout:hover,#userMenu button.logout:hover,#navigation button.logout:hover{background:var(--line)}
+
+/* ---- reveal and hover motion on the inner pages (the landing runs its own) ---- */
+.rv{opacity:0;transform:translateY(16px)}
+.rv.in{opacity:1;transform:none;transition:opacity .6s var(--ease-out),transform .6s var(--ease-out)}
+.plan,.card{transition:transform .28s var(--ease-out),border-color var(--dur-micro) var(--ease-out),background-color var(--dur-theme) var(--ease-out)}
+.plan:hover,.card:hover{transform:translateY(-3px);border-color:var(--edge)}
+.btn.primary{transition:transform .22s var(--ease-out),background-color var(--dur-micro) var(--ease-out),color var(--dur-micro) var(--ease-out)}
+.btn.primary:hover{transform:translateY(-2px)}
+.btn.primary:active{transform:translateY(0) scale(.985)}
+@media(prefers-reduced-motion:reduce){
+ .rv{opacity:1;transform:none;transition:none!important}
+ .plan:hover,.card:hover,.btn.primary:hover{transform:none}
+}
+
+/* ---- log out at the very bottom of the chat drawer, red, with an icon ---- */
+#drawer>button.logout{display:flex;align-items:center;gap:10px;margin-block-start:auto;
+ font:inherit;font-size:15px;font-weight:600;color:#ff6b6b;background:none;border:0;
+ padding:12px 10px;border-radius:10px;text-align:start;inline-size:100%;cursor:pointer}
+#drawer>button.logout:hover{background:color-mix(in srgb,#ff6b6b 14%,transparent)}
+#drawer>button.logout svg{inline-size:18px;block-size:18px;flex:0 0 auto}
