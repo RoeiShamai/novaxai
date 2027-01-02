@@ -105,3 +105,4 @@ dialog#navigation a,dialog#navigation button.logout{font-family:inherit;font-siz
  letter-spacing:-.03em;padding-block:10px;color:var(--fg);text-decoration:none;background:none;border:0;cursor:pointer;
  text-align:start;inline-size:auto;opacity:1;transform:none;animation:none}
 @media(prefers-reduced-motion:reduce){dialog#navigation{transition:none}}
+dialog#navigation .icon.close{border:1px solid var(--line)}
