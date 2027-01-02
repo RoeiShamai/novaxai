@@ -459,7 +459,11 @@ try {
     Say "Opening the tunnel to the site..."
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $cf
-    $psi.Arguments = "tunnel --url http://localhost:11500 --no-autoupdate"
+    # The gate is a Windows HttpListener that only answers when the Host header
+    # matches its own prefix. Cloudflare forwards the public hostname by default,
+    # so the gate answered every request with 400 Bad Request and the site fell
+    # back to its cloud engine. Pinning the Host header fixes that.
+    $psi.Arguments = "tunnel --url http://localhost:11500 --http-host-header localhost:11500 --no-autoupdate"
     $psi.RedirectStandardError = $true
     $psi.RedirectStandardOutput = $false
     $psi.UseShellExecute = $false
