@@ -262,7 +262,7 @@ if(page==='app'){
  input.oninput=resize;
  function meters(){
   $('#today').innerHTML=ltr(num(usage.used))+' מתוך '+ltr(num(usage.limit))+' הודעות היום';
-  $('#meter').innerHTML=usage.unlimited?'ללא הגבלה':(usage.mode==='credits'?('נשארו '+ltr(num(usage.percent))+'% מהיתרה היומית'):($('#today').innerHTML+' · נשארו '+ltr(num(usage.remaining))));controls()
+  $('#meter').hidden=true;controls()
  }
  async function status(){
   try{usage=await api('/api/status');quota=usage.message||'';canUpgrade=true;meters()}
@@ -272,13 +272,13 @@ if(page==='app'){
   options.textContent='בטעינה…';
   try{
    available=(await api('/api/engines')).engines||[];
-   selected=available.find(e=>e.available&&e.id===pref('engine'))?.id||'';
+   selected=available.find(e=>e.available&&e.id===pref('engine'))?.id||(available.find(e=>e.available)?.id||'');
    choices()
   }catch(e){retry(options,e,engines)}
  }
  function choices(){
-  engine.textContent=available.find(e=>e.id===selected)?.name||'אוטומטי';
-  options.innerHTML=[{id:'',available:true,name:'אוטומטי'},...available].map(e=>{
+  engine.textContent=available.find(e=>e.id===selected)?.name||'בחר מנוע';
+  options.innerHTML=[...available].map(e=>{
    const reset=e.resetAt&&Number.isFinite(Date.parse(e.resetAt))?new Intl.DateTimeFormat('he-IL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(e.resetAt)):'—';
    return '<button value="'+esc(e.id)+'" '+(e.available?'':'disabled')+' aria-pressed="'+(selected===e.id)+'">'+(selected===e.id?'✓ ':'')+esc(e.name)+'<small>'+esc(e.desc||'')+'</small>'+(!e.available?'<small>לא זמין · חזרה '+esc(reset)+'</small>':'')+'</button>'
   }).join('')+(available.length?'':'<small>אין מנועים לבחירה ידנית.</small>')

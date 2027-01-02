@@ -28,14 +28,14 @@
 <div id="dock"><div id="notice" role="alert"></div>
 <fieldset disabled><div id="attachment" hidden></div>
 <textarea rows="1" placeholder="מה בא לך לשאול?" aria-label="הודעה"></textarea>
-<div class="row tools"><input hidden type="file" accept=".txt,.md,.csv,.json,.html,.js,.py,.pdf">
+<div class="row tools"><input hidden type="file" accept="image/*,audio/*,video/*,.txt,.md,.csv,.json,.html,.js,.py,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx">
 <button class="icon" id="attach" data-icon="clip" aria-label="צירוף קובץ"></button>
 <button id="engine" aria-expanded="false">אוטומטי</button><div class="popup" id="options" hidden></div>
 <button class="search" disabled title="פועל אוטומטית" data-icon="world">חיפוש ברשת</button>
 <button class="icon mic" disabled title="בקרוב" aria-label="הקלטה בקרוב" data-icon="mic"></button>
 <button class="icon primary" id="send" data-icon="send" aria-label="שליחה"></button></div></fieldset>
 <button id="stop" class="btn" hidden>עצור</button>
-<small id="meter" role="status">בטעינה…</small><small id="hint">לשורה חדשה לוחצים על <bdi dir="ltr">Shift + Enter</bdi></small></div></main>
+<small id="meter" role="status" hidden></small><small id="hint">לשורה חדשה לוחצים על <bdi dir="ltr">Shift + Enter</bdi></small></div></main>
 
 <div id="toast" role="status" hidden></div>
 </body>
