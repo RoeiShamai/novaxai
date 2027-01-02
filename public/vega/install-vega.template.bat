@@ -59,6 +59,24 @@ if (-not $admin) {
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 New-Item -ItemType Directory -Force -Path "$Root\logs" | Out-Null
 
+# Every program this setup downloads is taken from the vendor's own address and
+# then checked: the download must come from an address we accept, and the file
+# must carry a valid code signature from that vendor. Anything else stops the
+# setup instead of running an unknown program.
+function Save-Vendor([string]$Url, [string]$Out, [string]$Vendor) {
+  $resp = Invoke-WebRequest -Uri $Url -OutFile $Out -UseBasicParsing -PassThru
+  $final = ""
+  try { $final = $resp.BaseResponse.ResponseUri.Host } catch { $final = "" }
+  if (-not $final) { try { $final = $resp.BaseResponse.RequestMessage.RequestUri.Host } catch { $final = "" } }
+  $okHosts = @("ollama.com", "www.ollama.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+  if ($okHosts -notcontains $final) { throw ("Download came from an address we do not accept: " + $final) }
+  Unblock-File -Path $Out -ErrorAction SilentlyContinue
+  $sig = Get-AuthenticodeSignature -FilePath $Out
+  if ($sig.Status -ne "Valid") { throw ("The downloaded program is not properly signed (" + $sig.Status + ").") }
+  if ($sig.SignerCertificate.Subject -notmatch $Vendor) { throw ("The downloaded program is signed by someone else: " + $sig.SignerCertificate.Subject) }
+  Ok ("Checked: " + $Vendor + " signed this file.")
+}
+
 # ------------------------------------------------------- 0. remove the old setup
 # An earlier version started itself at sign-in. It must not stay behind.
 schtasks /end /tn "NovaxAI Vega" 2>$null | Out-Null
@@ -73,9 +91,9 @@ Ok "Old automatic start removed. Nothing will run by itself."
 # ---------------------------------------------------------------- 1. runtime
 $ollama = (Get-Command ollama -ErrorAction SilentlyContinue)
 if (-not $ollama) {
-  Say "Downloading the model runtime (about 700 MB)..."
+  Say "Downloading the model runtime (about 2 GB)..."
   $setup = "$Root\OllamaSetup.exe"
-  Invoke-WebRequest -Uri "https://ollama.com/download/OllamaSetup.exe" -OutFile $setup
+  Save-Vendor "https://ollama.com/download/OllamaSetup.exe" $setup "Ollama"
   Say "Installing it. If a window with an Install button appears, click Install."
   Start-Process -FilePath $setup -ArgumentList "/SILENT" -Wait
   $env:Path = "$env:Path;$env:LOCALAPPDATA\Programs\Ollama"
@@ -228,9 +246,13 @@ Ok "Private gate ready."
 
 # ---------------------------------------------------------------- 5. tunnel helper
 $cf = "$Root\cloudflared.exe"
+if (Test-Path $cf) {
+  $old = Get-AuthenticodeSignature -FilePath $cf
+  if ($old.Status -ne "Valid" -or $old.SignerCertificate.Subject -notmatch "Cloudflare") { Remove-Item $cf -Force -ErrorAction SilentlyContinue }
+}
 if (-not (Test-Path $cf)) {
   Say "Downloading the tunnel helper..."
-  Invoke-WebRequest -Uri "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" -OutFile $cf
+  Save-Vendor "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" $cf "Cloudflare"
 }
 Ok "Tunnel helper ready."
 
