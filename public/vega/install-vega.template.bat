@@ -96,13 +96,17 @@ function Save-Vendor([string]$Url, [string]$Out, [string]$Vendor) {
 
 # ------------------------------------------------------- 0. remove the old setup
 # An earlier version started itself at sign-in. It must not stay behind.
-schtasks /end /tn "NovaxAI Vega" 2>$null | Out-Null
-schtasks /delete /tn "NovaxAI Vega" /f 2>$null | Out-Null
+try {
+$ErrorActionPreference = "Continue"
+schtasks /end /tn "NovaxAI Vega" | Out-Null
+schtasks /delete /tn "NovaxAI Vega" /f | Out-Null
 Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
   Where-Object { $_.CommandLine -and $_.CommandLine -like "*$Root\vega-agent.ps1*" } |
   ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }
 Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like "cloudflared*" } | Stop-Process -Force -ErrorAction SilentlyContinue
-powercfg /change standby-timeout-ac 30 2>$null | Out-Null
+powercfg /change standby-timeout-ac 30 | Out-Null
+$ErrorActionPreference = "Stop"
+} catch { $ErrorActionPreference = "Stop" }
 Ok "Old automatic start removed. Nothing will run by itself."
 
 # ---------------------------------------------------------------- 1. runtime
@@ -118,13 +122,22 @@ if (-not $ollama) {
   if (-not $ollama) { Warn "The runtime did not install. Reboot and run this again."; exit 1 }
 }
 Ok "Model runtime ready."
+$ollamaExe = ""
+$found = Get-Command ollama -ErrorAction SilentlyContinue
+if ($found) { $ollamaExe = $found.Source }
+if (-not $ollamaExe) {
+  foreach ($cand in @("$env:LOCALAPPDATA\Programs\Ollama\ollama.exe", "$env:ProgramFiles\Ollama\ollama.exe", "$env:LOCALAPPDATA\Programs\Ollama\ollama app.exe")) {
+    if (Test-Path $cand) { $ollamaExe = $cand; break }
+  }
+}
+if (-not $ollamaExe) { throw "The model runtime installed but could not be found. Reboot and run this again." }
 
 # ---------------------------------------------------------------- 2. service
 $running = $false
 try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 -UseBasicParsing; $running = $true } catch {}
 if (-not $running) {
   Say "Starting the runtime for the first check."
-  Start-Process -FilePath "ollama" -ArgumentList "serve" -WindowStyle Hidden
+  Start-Process -FilePath $ollamaExe -ArgumentList "serve" -WindowStyle Hidden
   for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Seconds 2
     try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 -UseBasicParsing; $running = $true; break } catch {}
@@ -154,7 +167,7 @@ $fallbacks = @("aya-expanse:8b", "qwen2.5:7b-instruct")
 $model = $null
 
 Say "Downloading the engine model. The first run pulls about 7.5 GB and can take a while."
-& ollama pull $primary
+& $ollamaExe pull $primary
 if ($LASTEXITCODE -eq 0 -and (Test-Model $primary)) {
   $model = $primary
   Ok "Engine model ready."
@@ -164,7 +177,7 @@ if ($LASTEXITCODE -eq 0 -and (Test-Model $primary)) {
 if (-not $model) {
   foreach ($cand in $fallbacks) {
     Say "Downloading a compatible model..."
-    & ollama pull $cand
+    & $ollamaExe pull $cand
     if ($LASTEXITCODE -eq 0 -and (Test-Model $cand)) { $model = $cand; Ok "Engine model ready."; break }
   }
 }
@@ -255,10 +268,12 @@ while ($listener.IsListening) {
 Set-Content -Path "$Root\vega-proxy.ps1" -Value $proxy -Encoding UTF8
 
 # The gate listens on a local port without asking for permission every run.
-$acl = netsh http show urlacl url=http://localhost:11500/ 2>$null | Out-String
+$ErrorActionPreference = "Continue"
+$acl = netsh http show urlacl url=http://localhost:11500/ | Out-String
 if ($acl -notmatch "11500") {
-  netsh http add urlacl url=http://localhost:11500/ user="$env:USERNAME" 2>$null | Out-Null
+  netsh http add urlacl url=http://localhost:11500/ user="$env:USERNAME" | Out-Null
 }
+$ErrorActionPreference = "Stop"
 Ok "Private gate ready."
 
 # ---------------------------------------------------------------- 5. tunnel helper
