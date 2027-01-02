@@ -578,13 +578,17 @@ function normalizeVegaUrl(raw) {
   return u;
 }
 
-function applyVegaUrl(raw) {
+function applyVegaUrl(raw, model, key) {
   const url = normalizeVegaUrl(raw);
   if (!url) return '';
   const ve = ENGINES.find(function (e) { return e.id === 'vega'; });
   if (!ve) return '';
   ve.base = url;
+  if (key) ve.key = String(key);
   if (!ve.key) ve.key = 'local';
+  // The home machine names the model it actually loaded, so a fallback model
+  // still answers instead of the engine asking for one that is not there.
+  if (model) ve.model = String(model);
   if (!ve.model) ve.model = 'local';
   LOCAL_PROBE.at = 0;
   LOCAL_PROBE.ok = false;
@@ -596,7 +600,7 @@ async function loadVegaUrl() {
   vegaLoaded = true;
   try {
     const cfg = await settings();
-    if (cfg && cfg.vega_url) applyVegaUrl(cfg.vega_url);
+    if (cfg && cfg.vega_url) applyVegaUrl(cfg.vega_url, cfg.vega_model, cfg.vega_key);
   } catch (e) {}
 }
 
@@ -1920,11 +1924,11 @@ async function handleAdmin(req, res, pathOnly) {
       return;
     }
     try {
-      const tpl = fs.readFileSync(path.join(PUBLIC_DIR, 'vega', 'install-vega.template.ps1'), 'utf8');
-      const body = tpl.split('__VEGA_TOKEN__').join(token);
+      const tpl = fs.readFileSync(path.join(PUBLIC_DIR, 'vega', 'install-vega.template.bat'), 'utf8');
+      const body = tpl.split('__VEGA_TOKEN__').join(token).replace(/\r?\n/g, '\r\n');
       res.writeHead(200, {
         'Content-Type': 'application/octet-stream',
-        'Content-Disposition': 'attachment; filename="install-vega.ps1"',
+        'Content-Disposition': 'attachment; filename="install-vega.bat"',
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff'
       });
@@ -2050,12 +2054,14 @@ async function handle(req, res) {
       sendJson(res, 401, { error: 'bad_token', message: 'אסימון שגוי.' });
       return;
     }
-    const url = applyVegaUrl(body && body.url);
+    const url = applyVegaUrl(body && body.url, body && body.model, body && body.key);
     if (!url) {
       sendJson(res, 400, { error: 'bad_url', message: 'צריך כתובת http או https תקינה.' });
       return;
     }
     try { await db.setSetting('vega_url', url); settingsCache.at = 0; } catch (e) {}
+    if (body && body.model) { try { await db.setSetting('vega_model', String(body.model)); } catch (e) {} }
+    if (body && body.key) { try { await db.setSetting('vega_key', String(body.key)); } catch (e) {} }
     console.log('[vega] registered ' + url);
     sendJson(res, 200, { ok: true, url: url });
     return;
