@@ -333,4 +333,7 @@
 #board .tbl.gifts th:nth-child(6){width: 16%}
 
 /* keep the usage bars in the site palette instead of the browser green */
-#board progress{accent-color: var(--fg)}
+#board progress{accent-color: var(--fg); color: var(--fg); border: 0; background: rgba(255,255,255,.14)}
+#board progress::-webkit-progress-bar{background: rgba(255,255,255,.14); border-radius: 999px}
+#board progress::-webkit-progress-value{background: var(--fg); border-radius: 999px}
+#board progress::-moz-progress-bar{background: var(--fg); border-radius: 999px}
