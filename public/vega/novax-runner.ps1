@@ -123,7 +123,7 @@ if ($Action -match "^(status|state)$") {
   $tun = @(Get-Ours | Where-Object { $_.CommandLine -and $_.CommandLine -like "*cloudflared*" }).Count -gt 0
   $st = Get-State
   $alivePid = Get-AlivePid
-  if ($alivePid) { Ok ("Background: running since " + $st.at) } else { Warn "Background: not running" }
+  if ($alivePid) { Ok ("Background: running (last heartbeat " + $st.at + ")") } else { Warn "Background: not running" }
   if ($rt) { Ok "Model runtime: up" } else { Warn "Model runtime: not answering" }
   if (ProxyUp) { Ok "Local gate: up" } else { Warn "Local gate: not answering" }
   if ($tun) { Ok "Tunnel: running" } else { Warn "Tunnel: not running" }
