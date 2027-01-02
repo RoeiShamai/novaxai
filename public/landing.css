@@ -121,3 +121,23 @@ dialog#navigation button.logout{font-family:inherit;font-size:clamp(26px,7vw,40p
  padding-block:10px;text-align:start;inline-size:100%;background:none;border:0;color:var(--fg);cursor:pointer;
  opacity:0;transform:translateY(14px);animation:menu-rise var(--dur-fill) var(--ease-out) forwards;animation-delay:.28s}
 @media(prefers-reduced-motion:reduce){dialog#navigation button.logout{animation:none;opacity:1;transform:none}}
+
+/* ---------- light theme: a sunrise sky instead of the space scene ---------- */
+.hero .sky-light{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;opacity:0;
+ transition:opacity .42s var(--ease-out);
+ background:linear-gradient(180deg,#F8F5EF 0%,#F7F0E5 42%,#F4E6D6 74%,#EFDCC6 100%)}
+html[data-theme=light] .hero .sky-light{opacity:1}
+html[data-theme=light] .hero canvas{opacity:0}
+.sky-light .sun{position:absolute;left:50%;bottom:-22%;inline-size:min(720px,84vw);aspect-ratio:1;transform:translateX(-50%);
+ border-radius:50%;background:radial-gradient(circle,rgba(255,215,155,.9) 0%,rgba(255,199,126,.42) 42%,rgba(255,199,126,0) 70%);filter:blur(8px)}
+.sky-light .cloud{position:absolute;border-radius:50%;filter:blur(22px);will-change:transform;
+ background:linear-gradient(180deg,rgba(255,255,255,.98),rgba(255,253,248,.72) 58%,rgba(255,255,255,0));
+ box-shadow:0 14px 44px rgba(190,152,104,.14)}
+.sky-light .c1{left:-12%;top:22%;inline-size:74%;block-size:13%;animation:sky-drift-1 68s ease-in-out infinite alternate}
+.sky-light .c2{right:-18%;top:44%;inline-size:68%;block-size:10%;opacity:.9;animation:sky-drift-2 86s ease-in-out infinite alternate}
+@keyframes sky-drift-1{from{transform:translate3d(-5%,0,0)}to{transform:translate3d(9%,0,0)}}
+@keyframes sky-drift-2{from{transform:translate3d(7%,0,0)}to{transform:translate3d(-8%,0,0)}}
+@media(prefers-reduced-motion:reduce){.sky-light .cloud{animation:none}}
+.sky-light .c3{left:6%;top:8%;inline-size:44%;block-size:7%;opacity:.7;animation:sky-drift-3 96s ease-in-out infinite alternate}
+@keyframes sky-drift-3{from{transform:translate3d(6%,0,0)}to{transform:translate3d(-10%,0,0)}}
+@media(prefers-reduced-motion:reduce){.sky-light .c3{animation:none}}
