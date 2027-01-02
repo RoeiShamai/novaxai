@@ -414,7 +414,13 @@ if ($Action -match "^(stop|off)$") {
 }
 
 if ($Action -match "^(status|state)$") {
-  if (ProxyUp) { Ok "Vega is running." } else { Say "Vega is not running. Type: novax" }
+  $rt = $false
+  try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 -UseBasicParsing; $rt = $true } catch {}
+  $tun = @(Get-Ours | Where-Object { $_.CommandLine -and $_.CommandLine -like "*cloudflared*" }).Count -gt 0
+  if ($rt) { Ok "Model runtime: up" } else { Warn "Model runtime: not answering" }
+  if (ProxyUp) { Ok "Local gate: up" } else { Warn "Local gate: not answering" }
+  if ($tun) { Ok "Tunnel: running" } else { Warn "Tunnel: not running" }
+  if ($ProxyUp -and $tun) { Ok "Vega looks healthy." } else { Say "Type novax to start it." }
   exit 0
 }
 
@@ -434,14 +440,23 @@ $ES_SYSTEM_REQUIRED = [uint32]1
 
 Write-Host ""
 Say "Starting Vega. The first answer can take a few seconds while the model loads."
+Say ("Log file: " + $log)
 EnsureRuntime
+Ok "Model runtime is up."
 EnsureProxy
+Ok "Local gate is up."
 
 try {
   while ($true) {
     EnsureRuntime
     EnsureProxy
     Log "starting tunnel"
+    if (-not (Test-Path $cf)) {
+      Warn ("The tunnel helper is missing: " + $cf)
+      Warn "Run the setup file again; nothing else needs to be redone."
+      exit 1
+    }
+    Say "Opening the tunnel to the site..."
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $cf
     $psi.Arguments = "tunnel --url http://localhost:11500 --no-autoupdate"
@@ -453,6 +468,9 @@ try {
     $lastUrl = ""
     $lastBeat = Get-Date
     $announced = $false
+    $started = Get-Date
+    $beat = Get-Date
+    $tail = @()
     # One read at a time: a new ReadLineAsync on a stream that already has a
     # pending read throws "The stream is currently in use by a previous
     # operation". So the pending read is started once and reused.
@@ -479,11 +497,25 @@ try {
             $lastBeat = Get-Date
           }
           if ($null -ne $line) {
+            $tail += $line
+            if ($tail.Count -gt 6) { $tail = $tail[($tail.Count - 6)..($tail.Count - 1)] }
+            if (-not $lastUrl -and $line.Trim()) { Say $line.Trim() }
             try { $pending = $p.StandardError.ReadLineAsync() } catch { $pending = $null }
           }
         }
       } else {
         Start-Sleep -Milliseconds 400
+      }
+      # never sit silent: a heartbeat while connecting, and a restart if the
+      # tunnel never gets an address, so a stuck state is visible and recovers
+      if (((Get-Date) - $beat).TotalSeconds -ge 15) {
+        $beat = Get-Date
+        if (-not $lastUrl) { Say ("Still connecting... " + [int]((Get-Date) - $started).TotalSeconds + " seconds") }
+      }
+      if (-not $lastUrl -and ((Get-Date) - $started).TotalSeconds -ge 75) {
+        Warn "The tunnel did not connect. Restarting it."
+        try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+        break
       }
       if ($lastUrl -and ((Get-Date) - $lastBeat).TotalMinutes -ge 10) {
         Register $lastUrl
@@ -493,6 +525,10 @@ try {
       [void][Novax.Power]::SetThreadExecutionState($ES_CONTINUOUS -bor $ES_SYSTEM_REQUIRED)
     }
     Log "tunnel exited"
+    if (-not $announced) {
+      Warn "The tunnel stopped before it connected. Last lines:"
+      foreach ($t in $tail) { Say $t }
+    }
     Start-Sleep -Seconds 5
   }
 } finally {
