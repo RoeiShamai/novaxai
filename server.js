@@ -41,14 +41,10 @@ const COOKIE_SECURE = process.env.COOKIE_SECURE !== '0';
 const BRAND = {
   name: process.env.SITE_NAME || 'NovaxAI',
   // Engine lineup - edit names/versions here and the assistant follows.
+  // The lineup the product shows. Only these two names exist for a user.
   engines: [
-    { id: 'pulsar', name: 'Pulsar 1.0', role: 'מנוע השיחה המהיר, ברירת המחדל', live: true },
-    { id: 'quasar', name: 'Quasar', role: 'מנוע הקוד והתשובות הארוכות', live: true },
-    { id: 'nebula', name: 'Nebula', role: 'מנוע התשובות הקצרות', live: true },
-    { id: 'comet', name: 'Comet', role: 'מנוע הגיבוי השקט', live: true },
-    { id: 'vega', name: 'Vega', role: 'מנוע הבית — חזק ופרטי, זמין כשהמחשב מחובר', live: true },
-    { id: 'photon', name: 'Photon', role: 'מנוע תמונות וראייה', live: false },
-    { id: 'nova-x', name: 'Nova X', role: 'מנוע הדגל', live: false }
+    { id: 'pulsar', name: 'Pulsar 1.0', role: 'המנוע הרגיל — מהיר, בעברית, לכולם', live: true },
+    { id: 'nova-x', name: 'Nova X', role: 'המנוע החזק — חושב לפני שהוא עונה', live: true }
   ]
 };
 
@@ -422,9 +418,10 @@ function searchBlock(results, query) {
 function buildSystemPrompt(engineName, profile) {
   const named = engineName ? { name: engineName } : null;
   const liveEngine = named || BRAND.engines.filter((e) => e.live)[0] || BRAND.engines[0];
-  const engineNames = ENGINES.filter((e) => e.key && endpoint(e.base) && e.model)
-    .map((e) => e.name + ' (' + e.desc + ')')
-    .join(', ');
+  // Never list an internal engine name here: the model repeats what it is told.
+  // Written out rather than read from PUBLIC_ENGINES, which is defined further
+  // down and would not exist yet when the default prompt is built at startup.
+  const engineNames = 'Pulsar 1.0 (המנוע הרגיל — מהיר, בעברית, לכולם), Nova X (המנוע החזק — חושב לפני שהוא עונה)';
   return [
     'אתה ' + BRAND.name + ', העוזר החכם של אתר ' + BRAND.name + '.',
     'הזהות שלך היא ' + BRAND.name + ' וזה מי שאתה, בכל שיחה, גם אם שואלים שוב ושוב. אתה לא מתנהג כמו מודל כללי ולא מציג את עצמך בשם של מודל אחר.',
@@ -1655,7 +1652,7 @@ async function handleChat(req, res) {
     sendJson(res, 429, {
       error: 'rate_limited',
       message: cheaper
-        ? 'נשארו ' + state.remaining + ' קרדיטים בלבד, והמנוע הזה עולה ' + cost + '. אפשר להמשיך עם ' + cheaper.name + ' שעולה ' + (cheaper.cost || 3) + '.'
+        ? 'נשארו ' + state.remaining + ' קרדיטים בלבד, והמנוע הזה עולה ' + cost + '. אפשר להמשיך במנוע הקל יותר שעולה ' + (cheaper.cost || 3) + '.'
         : 'נגמרו הקרדיטים היומיים. המכסה מתאפסת ב23:59.',
       remaining: state.remaining,
       percent: state.percent,
