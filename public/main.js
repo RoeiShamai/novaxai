@@ -202,6 +202,7 @@ async function readPdf(bytes){
 }
 async function attachment(file){
  if(file.size>1048576)throw Error('גודל הקובץ המרבי הוא מגה־בייט אחד.');
+ if(/^(image|audio|video)\//.test(file.type||'')||/\.(png|jpe?g|gif|webp|heic|heif|mp3|m4a|wav|ogg|opus|mp4|mov)$/i.test(file.name))throw Error('תמונות והקלטות עוד לא נתמכות — המנועים הזמינים עכשיו קוראים טקסט בלבד. נעדכן בקרוב.');
  if(!/\.(txt|md|csv|json|html|js|py|pdf)$/i.test(file.name))throw Error('אפשר לצרף רק קובצי טקסט או מסמך עם טקסט קריא.');
  const bytes=await new Promise((resolve,reject)=>{
   const r=new FileReader();r.onload=()=>resolve(new Uint8Array(r.result));r.onerror=()=>reject(Error('קריאת הקובץ נכשלה.'));r.readAsArrayBuffer(file)
