@@ -147,27 +147,33 @@ Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 
 Ok "Old automatic start removed. Nothing will run by itself."
 
 # ---------------------------------------------------------------- 1. runtime
-$ollama = (Get-Command ollama -ErrorAction SilentlyContinue)
-if (-not $ollama) {
+function Find-Ollama {
+  $c = Get-Command ollama -ErrorAction SilentlyContinue
+  if ($c -and $c.Source) { return $c.Source }
+  foreach ($p in @("$env:LOCALAPPDATA\Programs\Ollama\ollama.exe", "$env:ProgramFiles\Ollama\ollama.exe")) {
+    if (Test-Path $p) { return $p }
+  }
+  return ""
+}
+$ollamaExe = Find-Ollama
+if (-not $ollamaExe) {
   Say "Downloading the model runtime (about 2 GB). This is the long part."
   $setup = "$Root\OllamaSetup.exe"
-  Save-Vendor "https://ollama.com/download/OllamaSetup.exe" $setup "Ollama"
+  if (-not (Test-Path $setup)) { Save-Vendor "https://ollama.com/download/OllamaSetup.exe" $setup "Ollama" }
   Say "Installing it. If a window with an Install button appears, click Install."
-  try { Start-Process -FilePath $setup -ArgumentList "/SILENT" -Wait } catch { }
-  $env:Path = "$env:Path;$env:LOCALAPPDATA\Programs\Ollama"
-  $ollama = (Get-Command ollama -ErrorAction SilentlyContinue)
-  if (-not $ollama) { Warn "The runtime did not install. Reboot and run this again."; exit 1 }
-}
-Ok "Model runtime ready."
-$ollamaExe = ""
-$found = Get-Command ollama -ErrorAction SilentlyContinue
-if ($found) { $ollamaExe = $found.Source }
-if (-not $ollamaExe) {
-  foreach ($cand in @("$env:LOCALAPPDATA\Programs\Ollama\ollama.exe", "$env:ProgramFiles\Ollama\ollama.exe", "$env:LOCALAPPDATA\Programs\Ollama\ollama app.exe")) {
-    if (Test-Path $cand) { $ollamaExe = $cand; break }
+  # The setup hands off to the Ollama tray app and can stay alive with it, so we
+  # never wait on the setup process itself. We wait for the runtime to appear on
+  # disk instead, which is what we actually need.
+  try { Start-Process -FilePath $setup -ArgumentList "/SILENT" | Out-Null } catch { Add-Content -Path "$Root\logs\install.log" -Value ("setup start failed: " + $_.Exception.Message) }
+  $deadline = (Get-Date).AddMinutes(15)
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds 5
+    $ollamaExe = Find-Ollama
+    if ($ollamaExe) { break }
   }
 }
-if (-not $ollamaExe) { throw "The model runtime installed but could not be found. Reboot and run this again." }
+if (-not $ollamaExe) { Warn "The runtime did not install. Reboot and run this again."; exit 1 }
+Ok "Model runtime ready."
 
 # ---------------------------------------------------------------- 2. service
 $running = $false
