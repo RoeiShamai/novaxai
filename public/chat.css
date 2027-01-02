@@ -48,7 +48,7 @@
 fieldset{position:relative;margin:0;background:var(--card);border:1px solid var(--edge);border-radius:24px;padding:10px;min-inline-size:0;text-align:start}
 fieldset:focus-within{border-color:var(--muted)}
 textarea{display:block;background:none;resize:none;width:100%;padding:6px 10px;line-height:24px;font-size:17px;border:none;max-height:min(204px,27dvh);margin-block-end:6px}
-textarea:focus{outline:1px solid var(--edge);outline-offset:0;border-radius:12px}
+textarea:focus,textarea:focus-visible{outline:none;box-shadow:none;border:0;background:none}
 .tools{gap:6px}
 .mic{margin-inline-start:auto}
 #engine,.search{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
@@ -164,3 +164,8 @@ textarea:focus{outline:1px solid var(--edge);outline-offset:0;border-radius:12px
 #dock{flex:0 0 auto;max-height:none}
 #dock fieldset{max-block-size:calc(50dvh)}
 #dock textarea{max-block-size:28dvh;overflow:auto}
+
+/* one clean composer: no inner box, no focus ring inside the outer fieldset */
+#dock textarea{background:transparent;border:0;box-shadow:none;outline:none}
+#dock fieldset:focus-within{border-color:var(--edge)}
+#dock textarea::placeholder{color:var(--muted)}
