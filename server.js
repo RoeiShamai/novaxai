@@ -255,6 +255,15 @@ function isSmallTalk(text) {
   return SMALL_TALK.test(t);
 }
 
+// Identity and model questions are answered from our own brand facts, never
+// from the web: searching for "what are your models" returns unrelated sites.
+const IDENTITY_QUESTION = /(מה ה?מודלים|איזה מודלים|אילו מודלים|איזה מנועים|אילו מנועים|מה המנוע|איזה מנוע|מה מנוע|מי אתה|מי את|מה השם שלך|איך קוראים לך|מה מריץ|מי מריץ|מה זו נובה|מה זה נובה|what models|which model|who are you|what are you|what runs you)/i;
+// A short follow-up ("ועכשיו?", "ומה עם זה") is a continuation of the last
+// answer, not a fresh question that needs a web search.
+const FOLLOW_UP = /^\s*(ו?עכשיו|ו?אז|ומה איתם|ומה עם זה|ומה עם זה\?|עוד|המשך|ומה הלאה|אחר כך|בסדר ו?עכשיו)[\s?!.,]*$/i;
+function isIdentityQuestion(text) {
+  return IDENTITY_QUESTION.test(String(text || ''));
+}
 const SEARCH_HINTS = /(היום|הלילה|עכשיו|כרגע|אתמול|מחר|השבוע|החודש|השנה|חדשות|מזג|מחיר|מחירים|שער הדולר|בורסה|מטבע|עדכני|עדכנית|עדכניים|אחרון|אחרונה|האחרונות|מתי|מי זה|מי היא|מי הם|2026|2027|בחירות|מבצע|זמין|מלחמה|ספורט|תוצאות|latest|news|today|tonight|current|price|weather|who is|what happened|score|release)/i;
 
 function fetchWithTimeout(url, options, ms) {
@@ -1705,13 +1714,26 @@ async function handleChat(req, res) {
     return;
   }
   let systemPrompt = buildSystemPrompt(profile.name, profile.id);
+  // The picked engine is the one that answers; say so plainly instead of
+  // letting the model pick a name out of the list at random.
+  if (isIdentityQuestion(lastText)) {
+    const names = BRAND.engines.filter(function (e) { return e.live; })
+      .map(function (e) { return e.name + ' — ' + e.role; }).join('; ');
+    systemPrompt += ' שאלו אותך על הזהות או על המנועים. ענה בשתיים-שלוש שורות ובמבנה הזה בדיוק: "אני ' + BRAND.name + '. באתר רצים שני מנועים: ' + names + '. בסרגל נבחר כרגע ' + profile.name + ', והוא זה שמשיב לך עכשיו." אל תזכיר שום שם אחר, אל תגיד שהשרת מריץ מנוע אחד בלבד, ואל תצרף קישורים או מקורות.';
+  }
 
   // Web search: always when the user pressed the search button, otherwise only
   // for questions that clearly need current information.
   const wantSearch = payload && payload.search === true;
   const searchSources = [];
   const smallTalk = isSmallTalk(lastText);
-  if (lastText && !smallTalk && (wantSearch || (lastText.length < 400 && SEARCH_HINTS.test(lastText)))) {
+  const identity = isIdentityQuestion(lastText);
+  const trimmed = String(lastText || '').trim();
+  const followUp = trimmed.length < 12 || FOLLOW_UP.test(trimmed);
+  // The button always wins. Otherwise only a real question that needs current
+  // information goes to the web - never identity, small talk or a follow-up.
+  const needSearch = wantSearch || (!identity && !smallTalk && !followUp && lastText.length < 400 && SEARCH_HINTS.test(lastText));
+  if (lastText && needSearch) {
     try {
       const q = lastText.replace(/\s+/g, ' ').slice(0, 200);
       const results = await webSearch(q);
