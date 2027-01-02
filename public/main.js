@@ -55,7 +55,7 @@ function askConfirm(opts){
  const o=opts||{};
  return new Promise(resolve=>{
   const veil=document.createElement('div');veil.className='nx-confirm-veil';
-  const box=document.createElement('div');box.className='nx-confirm';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
+  const box=document.createElement('div');box.className='nx-confirm';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.tabIndex=-1;
   const h=document.createElement('h3');h.textContent=o.title||'לאשר?';
   const p=document.createElement('p');p.textContent=o.body||'';
   const row=document.createElement('div');row.className='nx-confirm-row';
@@ -74,13 +74,13 @@ function askConfirm(opts){
   }
   function onKey(e){
    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(false)}
-   else if(e.key==='Tab'){e.preventDefault();(document.activeElement===ok?cancel:ok).focus()}
+   else if(e.key==='Tab'){e.preventDefault();const to=document.activeElement===ok?cancel:ok;to.focus()}
   }
   veil.onclick=e=>{if(e.target===veil)close(false)};
   cancel.onclick=()=>close(false);
   ok.onclick=()=>close(true);
   document.addEventListener('keydown',onKey,true);
-  requestAnimationFrame(()=>{veil.classList.add('in');ok.focus()});
+  requestAnimationFrame(()=>{veil.classList.add('in');box.focus()});
  });
 }
 
