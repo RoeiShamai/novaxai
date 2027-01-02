@@ -216,7 +216,7 @@ button:active{transform:scale(.985)}
 .google-btn:hover{opacity:.9}
 .google-btn:active{transform:scale(.995)}
 .google-btn svg{flex:0 0 auto}
-.google-btn span{direction:ltr;unicode-bidi:isolate}
+.google-btn span{unicode-bidi:isolate}
 .auth-note{margin:14px 0 0;min-height:0;color:#ff8a8a;font-size:14px}
 .auth-note:empty{display:none}
 .auth-fine{display:block;margin-top:18px;color:var(--muted);font-size:12.5px;line-height:1.7}

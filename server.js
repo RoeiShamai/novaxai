@@ -555,7 +555,12 @@ async function probeLocal(engine) {
     const r = await fetch(modelsUrl, { headers, signal: controller.signal });
     LOCAL_PROBE.ok = r.ok;
     LOCAL_PROBE.code = r.status;
-    LOCAL_PROBE.error = r.ok ? '' : 'http ' + r.status;
+    LOCAL_PROBE.error = '';
+    if (!r.ok) {
+      let body = '';
+      try { body = (await r.text()).replace(/\s+/g, ' ').slice(0, 160); } catch (e) { body = ''; }
+      LOCAL_PROBE.error = ('http ' + r.status + ' ' + body).trim();
+    }
   } catch (e) {
     LOCAL_PROBE.ok = false;
     LOCAL_PROBE.code = 0;
