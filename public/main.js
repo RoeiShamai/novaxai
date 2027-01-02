@@ -109,7 +109,19 @@ async function onGoogleSignIn(){
 }
 if(page==='auth'){
  const error=$('.auth-note');
- if(error&&new URLSearchParams(location.search).get('error'))error.textContent='ההתחברות עם Google לא הושלמה. נסו שוב.';
+ const params=new URLSearchParams(location.search);
+ if(error&&params.get('error')){
+  // Say which step failed. The server sends r=state|token|signin, and a bare
+  // error with no r is a failure we did not classify.
+  const reasons={
+   state:'ההתחברות לא הושלמה כי הדפדפן חסם את קובץ הזיהוי הזמני. נסו שוב, ואם זה חוזר פתחו את הדף בדפדפן רגיל ולא מתוך אפליקציה.',
+   token:'גוגל החזיר תשובה שלא התקבלה אצלנו. נסו שוב מההתחלה.',
+   signin:'ההתחברות נעצרה בהקמת החשבון. נסו שוב בעוד רגע.'
+  };
+  const r=params.get('r')||'';
+  error.textContent=reasons[r]||'ההתחברות עם Google לא הושלמה. נסו שוב.';
+  error.setAttribute('data-r',r);
+ }
  api('/api/me').then(d=>session(d.user)).catch(()=>{});
 }
 
