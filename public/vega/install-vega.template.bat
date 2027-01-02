@@ -40,6 +40,25 @@ function Say($msg) { Write-Host "  $msg" -ForegroundColor Gray }
 function Ok($msg)  { Write-Host "  $msg" -ForegroundColor Green }
 function Warn($msg){ Write-Host "  $msg" -ForegroundColor Yellow }
 
+# Windows PowerShell 5.1 turns anything a native tool writes to stderr into a
+# terminating error while the preference is Stop, and tools like schtasks say
+# "not found" on stderr as a normal answer. These two helpers run a tool with
+# that preference lowered and hand back its exit code or its text.
+function Invoke-Native([string]$Exe, [string[]]$Arguments) {
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & $Exe @Arguments 2>&1 | Out-Null
+    if ($null -eq $LASTEXITCODE) { return 0 }
+    return $LASTEXITCODE
+  } catch { return -1 } finally { $ErrorActionPreference = $prev }
+}
+function Get-Native([string]$Exe, [string[]]$Arguments) {
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try { return (& $Exe @Arguments 2>&1 | Out-String) } catch { return "" } finally { $ErrorActionPreference = $prev }
+}
+
 if (-not $Token) {
   Warn "No setup token was supplied. Ask for a fresh setup link."
   exit 1
@@ -66,6 +85,7 @@ $logFile = "$Root\logs\install.log"
 # Anything that stops the setup leaves a readable reason on screen and in the
 # log, and the window stays open instead of vanishing with the error.
 trap {
+  try { Stop-Transcript | Out-Null } catch {}
   Write-Host ""
   Write-Host "  Setup stopped." -ForegroundColor Red
   Write-Host ("  " + $_.Exception.Message) -ForegroundColor Red
@@ -97,16 +117,14 @@ function Save-Vendor([string]$Url, [string]$Out, [string]$Vendor) {
 # ------------------------------------------------------- 0. remove the old setup
 # An earlier version started itself at sign-in. It must not stay behind.
 try {
-$ErrorActionPreference = "Continue"
-schtasks /end /tn "NovaxAI Vega" | Out-Null
-schtasks /delete /tn "NovaxAI Vega" /f | Out-Null
+[void](Invoke-Native "schtasks" @("/end", "/tn", "NovaxAI Vega"))
+[void](Invoke-Native "schtasks" @("/delete", "/tn", "NovaxAI Vega", "/f"))
 Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
   Where-Object { $_.CommandLine -and $_.CommandLine -like "*$Root\vega-agent.ps1*" } |
   ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }
 Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like "cloudflared*" } | Stop-Process -Force -ErrorAction SilentlyContinue
-powercfg /change standby-timeout-ac 30 | Out-Null
-$ErrorActionPreference = "Stop"
-} catch { $ErrorActionPreference = "Stop" }
+[void](Invoke-Native "powercfg" @("/change", "standby-timeout-ac", "30"))
+} catch { }
 Ok "Old automatic start removed. Nothing will run by itself."
 
 # ---------------------------------------------------------------- 1. runtime
@@ -116,7 +134,7 @@ if (-not $ollama) {
   $setup = "$Root\OllamaSetup.exe"
   Save-Vendor "https://ollama.com/download/OllamaSetup.exe" $setup "Ollama"
   Say "Installing it. If a window with an Install button appears, click Install."
-  Start-Process -FilePath $setup -ArgumentList "/SILENT" -Wait
+  try { Start-Process -FilePath $setup -ArgumentList "/SILENT" -Wait } catch { }
   $env:Path = "$env:Path;$env:LOCALAPPDATA\Programs\Ollama"
   $ollama = (Get-Command ollama -ErrorAction SilentlyContinue)
   if (-not $ollama) { Warn "The runtime did not install. Reboot and run this again."; exit 1 }
@@ -137,7 +155,7 @@ $running = $false
 try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 -UseBasicParsing; $running = $true } catch {}
 if (-not $running) {
   Say "Starting the runtime for the first check."
-  Start-Process -FilePath $ollamaExe -ArgumentList "serve" -WindowStyle Hidden
+  try { Start-Process -FilePath $ollamaExe -ArgumentList "serve" -WindowStyle Hidden } catch { }
   for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Seconds 2
     try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 -UseBasicParsing; $running = $true; break } catch {}
@@ -167,8 +185,8 @@ $fallbacks = @("aya-expanse:8b", "qwen2.5:7b-instruct")
 $model = $null
 
 Say "Downloading the engine model. The first run pulls about 7.5 GB and can take a while."
-& $ollamaExe pull $primary
-if ($LASTEXITCODE -eq 0 -and (Test-Model $primary)) {
+$pullCode = Invoke-Native $ollamaExe @("pull", $primary)
+if ($pullCode -eq 0 -and (Test-Model $primary)) {
   $model = $primary
   Ok "Engine model ready."
 } else {
@@ -177,8 +195,8 @@ if ($LASTEXITCODE -eq 0 -and (Test-Model $primary)) {
 if (-not $model) {
   foreach ($cand in $fallbacks) {
     Say "Downloading a compatible model..."
-    & $ollamaExe pull $cand
-    if ($LASTEXITCODE -eq 0 -and (Test-Model $cand)) { $model = $cand; Ok "Engine model ready."; break }
+    $candCode = Invoke-Native $ollamaExe @("pull", $cand)
+    if ($candCode -eq 0 -and (Test-Model $cand)) { $model = $cand; Ok "Engine model ready."; break }
   }
 }
 if (-not $model) {
@@ -268,12 +286,10 @@ while ($listener.IsListening) {
 Set-Content -Path "$Root\vega-proxy.ps1" -Value $proxy -Encoding UTF8
 
 # The gate listens on a local port without asking for permission every run.
-$ErrorActionPreference = "Continue"
-$acl = netsh http show urlacl url=http://localhost:11500/ | Out-String
+$acl = Get-Native "netsh" @("http", "show", "urlacl", "url=http://localhost:11500/")
 if ($acl -notmatch "11500") {
-  netsh http add urlacl url=http://localhost:11500/ user="$env:USERNAME" | Out-Null
+  [void](Invoke-Native "netsh" @("http", "add", "urlacl", "url=http://localhost:11500/", "user=$env:USERNAME"))
 }
-$ErrorActionPreference = "Stop"
 Ok "Private gate ready."
 
 # ---------------------------------------------------------------- 5. tunnel helper
@@ -348,7 +364,7 @@ function EnsureRuntime {
     $cand = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
     if (Test-Path $cand) { $exe = $cand }
   }
-  Start-Process -FilePath $exe -ArgumentList "serve" -WindowStyle Hidden
+  try { Start-Process -FilePath $exe -ArgumentList "serve" -WindowStyle Hidden } catch { Log ("cannot start runtime: " + $_.Exception.Message) }
   Start-Sleep -Seconds 8
 }
 
