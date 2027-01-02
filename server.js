@@ -1869,6 +1869,30 @@ async function handle(req, res) {
     return;
   }
 
+  if (pathOnly === '/api/diag/search' && req.method === 'GET') {
+    const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!(process.env.GITHUB_TOKEN && bearer === process.env.GITHUB_TOKEN)) {
+      sendJson(res, 403, { error: 'forbidden' });
+      return;
+    }
+    const q = new URL(req.url, 'http://localhost').searchParams.get('q') || 'ישראל';
+    const out = {};
+    const probe = async (name, url, opts) => {
+      try {
+        const r = await fetch(url, Object.assign({}, opts || {}));
+        const txt = await r.text();
+        out[name] = { status: r.status, bytes: txt.length, sample: txt.slice(0, 140) };
+      } catch (e) {
+        out[name] = { error: String((e && e.message) || e) };
+      }
+    };
+    await probe('ddg', 'https://html.duckduckgo.com/html/?kl=il-he&q=' + encodeURIComponent(q), { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36' } });
+    await probe('news', 'https://news.google.com/rss/search?hl=he&gl=IL&ceid=IL:he&q=' + encodeURIComponent(q), { headers: { 'User-Agent': 'NovaxAI/2.0' } });
+    await probe('wiki', 'https://he.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=' + encodeURIComponent(q), { headers: { 'User-Agent': 'NovaxAI/2.0' } });
+    sendJson(res, 200, out);
+    return;
+  }
+
   if (pathOnly === '/api/engines') {
     const engineUser = await currentUser(req);
     sendJson(res, 200, {
