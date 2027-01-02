@@ -10,11 +10,34 @@ $Model  = $cfg.model
 $cf = "$Root\cloudflared.exe"
 $proxyScript = "$Root\vega-proxy.ps1"
 $log = "$Root\logs\novax.log"
+$statePath = "$Root\state.json"
 $me = $PID
+$script:tunnelUrl = ""
 function Log($m) { try { Add-Content -Path $log -Value ("{0}  {1}" -f (Get-Date -Format "s"), $m) } catch {} }
 function Say($m) { Write-Host "  $m" -ForegroundColor Gray }
 function Ok($m) { Write-Host "  $m" -ForegroundColor Green }
 function Warn($m) { Write-Host "  $m" -ForegroundColor Yellow }
+
+# The runner can now live without a window, so the console is not the place to
+# look for its state. state.json is written at every stage and read by
+# "novax status" and by the short window that starts it.
+function Save-State([string]$phase, [string]$message) {
+  $o = [ordered]@{
+    phase = $phase
+    message = $message
+    pid = $PID
+    at = (Get-Date).ToString("s")
+    tunnel = $script:tunnelUrl
+  }
+  try {
+    $o | ConvertTo-Json -Compress | Set-Content -Path $statePath -Encoding UTF8
+  } catch {}
+}
+
+function Get-State {
+  if (-not (Test-Path $statePath)) { return $null }
+  try { return (Get-Content -Raw -Path $statePath | ConvertFrom-Json) } catch { return $null }
+}
 
 function Get-Ours {
   Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe' OR Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue |
@@ -69,6 +92,7 @@ function EnsureProxy {
 
 if ($Action -match "^(stop|off)$") {
   Stop-Everything
+  Save-State "stopped" ""
   Ok "Vega stopped. The site falls back to its other engine until you run novax again."
   exit 0
 }
@@ -77,6 +101,12 @@ if ($Action -match "^(status|state)$") {
   $rt = $false
   try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 -UseBasicParsing; $rt = $true } catch {}
   $tun = @(Get-Ours | Where-Object { $_.CommandLine -and $_.CommandLine -like "*cloudflared*" }).Count -gt 0
+  $st = Get-State
+  $alive = $false
+  if ($st -and $st.pid) {
+    $alive = @(Get-Process -Id $st.pid -ErrorAction SilentlyContinue).Count -gt 0
+  }
+  if ($alive) { Ok ("Background: running since " + $st.at) } else { Warn "Background: not running" }
   if ($rt) { Ok "Model runtime: up" } else { Warn "Model runtime: not answering" }
   if (ProxyUp) { Ok "Local gate: up" } else { Warn "Local gate: not answering" }
   if ($tun) { Ok "Tunnel: running" } else { Warn "Tunnel: not running" }
@@ -84,27 +114,92 @@ if ($Action -match "^(status|state)$") {
   exit 0
 }
 
-# Only another running copy of this same script counts as "already running".
-# The gate process on its own is not enough: a crash can leave the gate up with
-# no tunnel behind it, and that must not block a fresh start.
-$others = @(Get-Ours | Where-Object { $_.CommandLine -and $_.CommandLine -like "*$Root\novax.ps1*" })
-if ($others.Count -gt 0) {
-  Ok "Vega is already running in another window."
+# ---------------------------------------------------------------------------
+# Start: a short window that starts the runner hidden, waits until the site is
+# actually using this machine, says so, and then closes itself. The runner
+# keeps going on its own after the window is gone.
+# ---------------------------------------------------------------------------
+if ($Action -notmatch "^(worker|run)$") {
+  if ($Action -match "^(restart|again)$") {
+    # an update replaces this file, so the copy in memory has to go before the
+    # new one starts, or two runners would fight over the same tunnel
+    Stop-Everything
+    Start-Sleep -Seconds 1
+  }
+  $running = @(Get-Ours | Where-Object { $_.CommandLine -and $_.CommandLine -like "*$Root\novax.ps1*" })
+  if ($running.Count -gt 0) {
+    Ok "Vega is already running in the background."
+    Say "To check it:  novax status"
+    Say "To stop it:   novax stop"
+    exit 0
+  }
+  Write-Host ""
+  Say "Starting Vega in the background."
+  Say ("Log file: " + $log)
+  $self = $PSCommandPath
+  if (-not $self) { $self = $MyInvocation.MyCommand.Path }
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = "powershell.exe"
+  $psi.Arguments = ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Action worker' -f $self)
+  $psi.UseShellExecute = $false
+  $psi.CreateNoWindow = $true
+  try { $null = [System.Diagnostics.Process]::Start($psi) } catch {
+    Warn ("Could not start Vega: " + $_.Exception.Message)
+    exit 1
+  }
+  $deadline = (Get-Date).AddSeconds(150)
+  $seen = ""
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds 2
+    $st = Get-State
+    if (-not $st) { continue }
+    if ($st.phase -ne $seen) {
+      $seen = $st.phase
+      if ($seen -eq "runtime") { Ok "Model runtime is up." }
+      elseif ($seen -eq "gate") { Ok "Local gate is up." }
+      elseif ($seen -eq "tunnel") { Say "Opening the tunnel to the site..." }
+      elseif ($seen -eq "error") { Warn $st.message }
+    }
+    if ($st.phase -eq "connected") {
+      Write-Host ""
+      Ok "Connected. The site is now using this machine."
+      Say "Vega keeps running in the background. You can close this window."
+      Say "To check it:  novax status"
+      Say "To stop it:   novax stop"
+      Write-Host ""
+      Start-Sleep -Seconds 5
+      exit 0
+    }
+    if ($st.phase -eq "error") {
+      Say ("Log file: " + $log)
+      Start-Sleep -Seconds 3
+      exit 1
+    }
+  }
+  Warn "It is taking longer than usual, but Vega is still trying in the background."
+  Say "Type  novax status  in a minute to see how it is doing."
+  Say ("Log file: " + $log)
+  Start-Sleep -Seconds 3
   exit 0
 }
+
+# ---------------------------------------------------------------------------
+# Worker: the part that stays up. No window, no output the person has to watch.
+# ---------------------------------------------------------------------------
+$others = @(Get-Ours | Where-Object { $_.CommandLine -and $_.CommandLine -like "*$Root\novax.ps1*" -and $_.CommandLine -notlike "*-Action worker*" })
+if ($others.Count -gt 0) { Log "another runner is already up"; exit 0 }
 
 Add-Type -Namespace Novax -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);' | Out-Null
 $ES_CONTINUOUS = [uint32]2147483648
 $ES_SYSTEM_REQUIRED = [uint32]1
 [void][Novax.Power]::SetThreadExecutionState($ES_CONTINUOUS -bor $ES_SYSTEM_REQUIRED)
 
-Write-Host ""
-Say "Starting Vega. The first answer can take a few seconds while the model loads."
-Say ("Log file: " + $log)
+Save-State "starting" ""
+Log "runner started"
 EnsureRuntime
-Ok "Model runtime is up."
+Save-State "runtime" ""
 EnsureProxy
-Ok "Local gate is up."
+Save-State "gate" ""
 
 try {
   while ($true) {
@@ -112,11 +207,11 @@ try {
     EnsureProxy
     Log "starting tunnel"
     if (-not (Test-Path $cf)) {
-      Warn ("The tunnel helper is missing: " + $cf)
-      Warn "Run the setup file again; nothing else needs to be redone."
+      Save-State "error" "The tunnel helper is missing. Run the setup file again; nothing else needs to be redone."
+      Log "tunnel helper missing"
       exit 1
     }
-    Say "Opening the tunnel to the site..."
+    Save-State "tunnel" ""
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $cf
     # The gate is a Windows HttpListener that only answers when the Host header
@@ -147,14 +242,13 @@ try {
           $pending = $null
           if ($null -ne $line -and $line -match "https://[a-z0-9-]+\.trycloudflare\.com") {
             $lastUrl = $Matches[0]
+            $script:tunnelUrl = $lastUrl
             Log "tunnel $lastUrl"
             if (Register $lastUrl) {
               if (-not $announced) {
-                Write-Host ""
                 Ok "Connected. The site is now using this machine."
-                Say "Leave this window open while you use it."
-                Say "To stop it: type  novax stop"
-                Write-Host ""
+                Save-State "connected" ""
+                Log "connected"
                 $announced = $true
               }
             }
@@ -163,7 +257,7 @@ try {
           if ($null -ne $line) {
             $tail += $line
             if ($tail.Count -gt 6) { $tail = $tail[($tail.Count - 6)..($tail.Count - 1)] }
-            if (-not $lastUrl -and $line.Trim()) { Say $line.Trim() }
+            if (-not $lastUrl -and $line.Trim()) { Log ("tunnel: " + $line.Trim()) }
             try { $pending = $p.StandardError.ReadLineAsync() } catch { $pending = $null }
           }
         }
@@ -174,10 +268,10 @@ try {
       # tunnel never gets an address, so a stuck state is visible and recovers
       if (((Get-Date) - $beat).TotalSeconds -ge 15) {
         $beat = Get-Date
-        if (-not $lastUrl) { Say ("Still connecting... " + [int]((Get-Date) - $started).TotalSeconds + " seconds") }
+        if (-not $lastUrl) { Log ("still connecting " + [int]((Get-Date) - $started).TotalSeconds + "s") }
       }
       if (-not $lastUrl -and ((Get-Date) - $started).TotalSeconds -ge 75) {
-        Warn "The tunnel did not connect. Restarting it."
+        Log "tunnel did not connect; restarting"
         try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
         break
       }
@@ -190,12 +284,13 @@ try {
     }
     Log "tunnel exited"
     if (-not $announced) {
-      Warn "The tunnel stopped before it connected. Last lines:"
-      foreach ($t in $tail) { Say $t }
+      Log "tunnel stopped before it connected"
+      foreach ($t in $tail) { Log ("tunnel: " + $t) }
     }
     Start-Sleep -Seconds 5
   }
 } finally {
   [void][Novax.Power]::SetThreadExecutionState($ES_CONTINUOUS)
   Log "runner stopped"
+  Save-State "stopped" ""
 }

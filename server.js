@@ -2534,7 +2534,7 @@ async function handle(req, res) {
       'echo Updating Vega. Nothing is downloaded again.',
       'powershell -NoProfile -ExecutionPolicy Bypass -Command "' + ps + '"',
       'if errorlevel 1 goto end',
-      'powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\\NovaxAI\\novax.ps1"',
+      'powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\\NovaxAI\\novax.ps1" -Action restart',
       ':end',
       'pause'
     ];
