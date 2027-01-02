@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>NovaxAI — מרכז שליטה</title>
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#08080A" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/site.css" />
+<style>
+  .adm-head { display: flex; align-items: center; gap: 14px; padding: 22px 0 6px; flex-wrap: wrap; }
+  .adm-head h1 { font-size: 22px; }
+  .adm-head .who { margin-inline-start: auto; font-size: 13px; color: var(--muted); }
+  .adm-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin: 18px 0 26px; }
+  .stat { border: 1px solid var(--line-soft); border-radius: 14px; padding: 16px; background: var(--bg-soft); }
+  .stat b { display: block; font-family: var(--font-lat); font-size: 26px; letter-spacing: -.02em; }
+  .stat span { font-size: 12.5px; color: var(--muted); }
+  .adm-section { margin-bottom: 30px; }
+  .adm-section > h2 { font-size: 15px; color: var(--muted); font-weight: 600; margin-bottom: 12px; letter-spacing: .02em; }
+  .row-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--bg-soft); margin-bottom: 8px; flex-wrap: wrap; }
+  .row-item .grow { flex: 1; min-width: 160px; }
+  .row-item b { font-size: 14.5px; font-weight: 600; }
+  .row-item small { display: block; color: var(--muted); font-size: 12.5px; }
+  .pill { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--fg); }
+  .pill.off { opacity: .45; }
+  .sw { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .sw button { width: 44px; height: 24px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-elev); position: relative; cursor: pointer; padding: 0; }
+  .sw button i { position: absolute; top: 2px; inset-inline-start: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); transition: transform .15s ease, background .15s ease; }
+  .sw button.on { background: var(--solid); border-color: var(--solid); }
+  .sw button.on i { background: var(--solid-fg); transform: translateX(-20px); }
+  html[dir="rtl"] .sw button.on i { transform: translateX(-20px); }
+  .mini { height: 32px; padding: 0 12px; font-size: 13px; border-radius: 9px; }
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.tbl th { text-align: start; color: var(--muted); font-weight: 600; font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
+  table.tbl td { padding: 9px 10px; border-bottom: 1px solid var(--line-soft); }
+  table.tbl tr:last-child td { border-bottom: 0; }
+  .tbl-wrap { border: 1px solid var(--line-soft); border-radius: 14px; overflow: auto; background: var(--bg-soft); }
+  .promo-form { display: grid; grid-template-columns: 1fr 90px 130px 110px auto; gap: 8px; margin-bottom: 14px; }
+  .promo-form .input { height: 38px; font-size: 14px; }
+  @media (max-width: 860px) {
+    .adm-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .promo-form { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="nav" id="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></g></svg>
+      </span>
+      <span class="brand-name">Novax<span class="ai">AI</span></span>
+    </a>
+    <nav class="nav-links" id="navLinks">
+      <a href="/app">השיחה</a>
+      <a href="/plans">חבילות</a>
+      <a href="/account">הדף האישי</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="btn btn-ghost btn-sm js-theme" type="button" aria-label="מצב בהיר או כהה">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="none"/></svg>
+      </button>
+      <a class="btn btn-ghost btn-sm" href="/">לדף הבית</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="adm-head">
+    <h1>מרכז שליטה</h1>
+    <span class="pill">NovaxAI</span>
+    <span class="who" id="whoami"></span>
+  </div>
+
+  <div class="adm-grid" id="stats"></div>
+
+  <section class="adm-section">
+    <h2>מתגים</h2>
+    <div id="switches"></div>
+  </section>
+
+  <section class="adm-section">
+    <h2>מנועים</h2>
+    <div id="engines"></div>
+  </section>
+
+  <section class="adm-section">
+    <h2>קודי קופון</h2>
+    <div class="promo-form">
+      <input class="input" id="promoCode" placeholder="קוד, למשל NOVAX20" dir="ltr" />
+      <input class="input" id="promoPercent" placeholder="% הנחה" type="number" min="1" max="100" />
+      <select class="input" id="promoPlan">
+        <option value="">כל החבילות</option>
+        <option value="plus">Plus</option>
+        <option value="pro">Pro</option>
+      </select>
+      <input class="input" id="promoMax" placeholder="מקסימום שימושים" type="number" min="0" />
+      <button class="btn btn-solid mini" type="button" id="promoCreate">יצירת קוד</button>
+    </div>
+    <div id="promos"></div>
+  </section>
+
+  <section class="adm-section">
+    <h2>משתמשים</h2>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead>
+          <tr><th>#</th><th>שם</th><th>אימייל</th><th>חבילה</th><th>היום</th><th>נפתח</th><th></th></tr>
+        </thead>
+        <tbody id="users"></tbody>
+      </table>
+    </div>
+    <p class="muted small mt-16">השיחות עצמן לא נשמרות בשרת, רק מונה ההודעות ליום. אין כאן תוכן שיחות.</p>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-bottom" style="margin-top:0;border-top:0;padding-top:0">
+      <span>NovaxAI · מרכז שליטה</span>
+      <span class="muted" id="storageNote"></span>
+    </div>
+  </div>
+</footer>
+
+<script src="/account.js"></script>
+<script src="/admin.js"></script>
+</body>
+</html>
