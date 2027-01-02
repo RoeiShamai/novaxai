@@ -23,3 +23,25 @@ input,select,textarea{border-radius:12px;border-color:var(--edge)}
  body.nx-cur-on.cur-hot .cur-ring{inline-size:54px;block-size:54px;background:color-mix(in srgb,var(--accent) 26%,transparent);opacity:.9;border-color:var(--accent);transition:inline-size var(--dur-micro) var(--ease-out),block-size var(--dur-micro) var(--ease-out),background-color var(--dur-micro) linear,border-color var(--dur-micro) linear}
  body.nx-cur-on.cur-hot .cur-dot{opacity:0}
 }
+
+/* ---- shared footer on tokens ---- */
+.top{background:var(--bg)}
+.nx-foot{background:var(--bg);color:var(--fg);border-top:1px solid var(--line);margin-top:64px}
+.nx-wrap{max-width:1120px;margin:0 auto;padding:48px 24px 24px}
+.nx-top{display:flex;justify-content:space-between;gap:48px;flex-wrap:wrap}
+.nx-brand{display:flex;flex-direction:column;gap:10px;align-items:flex-start;text-align:start}
+.nx-brand .brand{display:inline-flex;align-items:center;gap:8px;color:var(--fg);text-decoration:none;line-height:1}
+.nx-brand .brand span{font-family:var(--latin);font-weight:700;font-size:22px;letter-spacing:-.02em}
+.nx-brand .brand span span{font-weight:500;opacity:.55;font-size:22px}
+.nx-brand .brand b{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:0 0 auto;border-radius:7px;background:var(--fg);color:var(--bg)}
+.nx-brand .brand b svg{width:22px;height:22px;display:block}
+.nx-tag{color:var(--muted);font-size:14px;margin:0}
+.nx-cols{display:flex;gap:72px}
+.nx-cols h4{font-size:13px;color:var(--muted);font-weight:600;margin:0 0 12px}
+.nx-cols a{display:block;color:var(--soft);text-decoration:none;font-size:14px;padding:6px 0;transition:color var(--dur-micro) var(--ease-out)}
+.nx-cols a:hover{color:var(--fg)}
+.nx-line{height:1px;background:var(--line);margin:36px 0 16px}
+.nx-bottom{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.nx-bottom a{color:var(--muted);text-decoration:none;transition:color var(--dur-micro) var(--ease-out)}
+.nx-bottom a:hover{color:var(--fg)}
+@media(max-width:640px){.nx-top{flex-direction:column;gap:32px}.nx-cols{gap:40px}}
