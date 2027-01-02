@@ -290,7 +290,10 @@ if(page==='app'){
  function controls(){
   const blocked=!usage.unlimited&&usage.remaining===0,on=!!running;
   $('fieldset').disabled=!ready||blocked;
-  input.disabled=on;
+  // The box stays usable while an answer streams: he can type the next message
+  // and the draft survives. Only sending is blocked, and the button is the stop
+  // button in the meantime.
+  input.disabled=false;
   $('#attach').disabled=on;engine.disabled=on;searchBtn.disabled=on;
   const btn=$('#send');
   const want=on?'stop':'send';
@@ -495,7 +498,7 @@ if(page==='app'){
   }
  }
  $('#send').onclick=()=>{if(running){stopped=true;try{running.abort()}catch(e){}}else send()};
- input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
+ input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){if(running)return;e.preventDefault();send()}};
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){dismiss();openDrawer(false)}
   if(!(e.ctrlKey||e.metaKey))return;
