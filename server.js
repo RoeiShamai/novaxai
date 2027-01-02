@@ -29,6 +29,7 @@ try {
 
 const PORT = process.env.PORT || 10000;
 const DATABASE_URL = String(process.env.DATABASE_URL || '').trim();
+const placesLib = require('./places');
 const SESSION_COOKIE = 'nx_session';
 // Google sign-in. The client ID is public (it ships to the browser), so it can
 // live here; GOOGLE_CLIENT_ID overrides it without a code change.
@@ -1853,7 +1854,29 @@ async function handleChat(req, res) {
   // The button always wins. Otherwise only a real question that needs current
   // information goes to the web - never identity, small talk or a follow-up.
   const needSearch = wantSearch || (!identity && !smallTalk && !followUp && lastText.length < 400 && SEARCH_HINTS.test(lastText));
-  if (lastText && needSearch) {
+
+  // A question about places is answered from OpenStreetMap, not from the web:
+  // real names, real addresses, five of them, each with a map link.
+  let placeResults = [];
+  let needSearchOverride = false;
+  const PLACE_ASK = /(פיצה|סושי|חומוס|שווארמה|בורגר|פלאפל|מסעד|בית קפה|גלידה|מאפייה|לאכול|אוכל|ברים|בר\b|restaurant|pizza|sushi|coffee|cafe|places to eat)/i;
+  if (!identity && !smallTalk && PLACE_ASK.test(lastText)) {
+    try {
+      const found = await placesLib.findPlaces(lastText, 5);
+      if (found && found.items && found.items.length) {
+        placeResults = found.items;
+        const facts = found.items.map(function (p, i) {
+          return (i + 1) + '. ' + p.name + (p.kind ? ' (' + p.kind + ')' : '') + (p.address ? ' — ' + p.address : '');
+        }).join('\n');
+        systemPrompt += ' הנה רשימה אמיתית של מקומות מ-OpenStreetMap באזור שנשאל: ' + facts +
+          '. תן בדיוק חמישה מקומות מתוך הרשימה הזו, אחד בכל שורה, עם שם וכתובת. אל תמציא מקומות, שמות או כתובות שלא ברשימה, ואל תמציא דירוגים, ביקורות או מחירים.';
+        needSearchOverride = true;
+      }
+    } catch (e) {
+      console.error('[places] ' + (e && e.message));
+    }
+  }
+  if (lastText && needSearch && placeResults.length === 0) {
     try {
       const q = lastText.replace(/\s+/g, ' ').slice(0, 200);
       const results = await webSearch(q);
@@ -2054,6 +2077,9 @@ async function handleChat(req, res) {
   if (engine && engine.id === 'vega') { VEGA_LAST.totalMs = Date.now() - chatStartedAt; }
   if (searchSources.length) {
     try { res.write('data: ' + JSON.stringify({ sources: searchSources }) + '\n\n'); } catch (e) {}
+  }
+  if (placeResults.length) {
+    try { res.write('data: ' + JSON.stringify({ places: placeResults }) + '\n\n'); } catch (e) {}
   }
 
   // Chinese/Japanese/Korean characters have no place in a Hebrew answer, but

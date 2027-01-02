@@ -524,6 +524,16 @@ function startChatSync(email){
   store.items=[active,...store.items.filter(t=>t!==active)];
   store.save(store.items);pref('last',active.id);historyList();syncChats()
  }
+ // Place results come as real OpenStreetMap entries: name, address, a map link
+ // and the source. Nothing is invented, and no rating is shown until a rated
+ // source is connected.
+ function placeCards(list){
+  const rows=list.map(p=>'<article class="place-card"><div class="place-head"><b>'+esc(p.name)+'</b>'+(p.kind?'<small>'+esc(p.kind)+'</small>':'')+'</div>'+
+   (p.address?'<p class="place-addr">'+esc(p.address)+'</p>':'')+
+   '<div class="place-foot"><a href="'+esc(p.link)+'" target="_blank" rel="noopener">פתיחה במפות</a>'+
+   '<a href="'+esc(p.osm)+'" target="_blank" rel="noopener" class="src">'+esc(p.source||'OpenStreetMap')+'</a></div></article>').join('');
+  return '<div class="places" dir="rtl">'+rows+'</div>';
+ }
  function actionsFor(el,getText){
   if(!el||el.nextElementSibling&&el.nextElementSibling.classList.contains('answer-actions'))return;
   const row=document.createElement('div');row.className='answer-actions';
@@ -586,7 +596,9 @@ function startChatSync(email){
   // A stalled engine must not leave the page sitting on the cursor forever.
   const guard=setTimeout(()=>{if(!gotToken){timedOut=true;try{running&&running.abort()}catch(e){}}},150000);
   try{
-   await api('/api/chat',body,reader=>stream(reader,t=>{if(!gotToken){gotToken=true;reply.classList.add('streaming')}clearTimeout(guard);answer.content+=t;if(!frame)frame=requestAnimationFrame(update)},item=>{if(item&&item.sources)sources=item.sources}),running);
+   let places=[];
+   await api('/api/chat',body,reader=>stream(reader,t=>{if(!gotToken){gotToken=true;reply.classList.add('streaming')}clearTimeout(guard);answer.content+=t;if(!frame)frame=requestAnimationFrame(update)},item=>{if(item&&item.sources)sources=item.sources;if(item&&item.places)places=item.places}),running);
+   if(places.length){reply.insertAdjacentHTML('beforeend',placeCards(places))}
    if(!answer.content.trim())throw new ApiError(0,{message:'לא התקבלה תשובה. נסו שוב.'});
    complete=true
   }catch(e){

@@ -237,3 +237,15 @@ textarea:focus,textarea:focus-visible{outline:none;box-shadow:none;border:0;back
 @media(prefers-reduced-motion:reduce){.nx-confirm-veil,.nx-confirm{transition:none}}
 @media(max-width:520px){.nx-confirm{padding:20px 18px 14px;border-radius:16px}
  .nx-confirm-cancel,.nx-confirm-ok{flex:1}}
+
+/* ---------- place results: real OSM entries, five of them ---------- */
+.places{display:grid;gap:10px;margin-top:14px}
+.place-card{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--input)}
+.place-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.place-head b{font-size:16px}
+.place-head small{color:var(--muted);font-size:12px}
+.place-addr{margin:6px 0 10px;color:var(--soft);font-size:14px;line-height:1.45}
+.place-foot{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.place-foot a{font-size:13px;font-weight:700;color:var(--fg);text-decoration:none;border-bottom:1px solid var(--edge)}
+.place-foot a.src{color:var(--muted);font-weight:600;border-bottom-color:transparent}
+.place-foot a:hover{border-bottom-color:var(--accent)}
