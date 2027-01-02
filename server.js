@@ -63,8 +63,8 @@ const PLANS = {
     cta: 'התחל בחינם',
     features: [
       '30 הודעות ביום',
-      'המנועים המהירים: Pulsar ו־Vega',
-      'העלאת קבצים לשיחה',
+      'Pulsar 1.0 — המנוע הרגיל',
+      'העלאת קבצים ותמונות',
       'תשובות בזמן אמת',
       'היסטוריית שיחות במכשיר'
     ]
@@ -77,12 +77,13 @@ const PLANS = {
     priceYear: 390,
     dailyMessages: 150,
     credits: 1500,
+    weeklyCredits: 10000,
     badge: 'הכי פופולרי',
     cta: 'בחר Plus',
     features: [
-      'מכסה יומית של 1,500 קרדיטים',
-      'כל מנועי החינם ועוד Comet',
-      'בחירת מנוע ידנית',
+      '10,000 נקודות שימוש בשבוע',
+      'Pulsar 1.0 וגם Nova X',
+      'Nova X חושב לפני שהוא עונה',
       'תשובות ארוכות יותר',
       'תמיכה במייל'
     ]
@@ -95,12 +96,13 @@ const PLANS = {
     priceYear: 790,
     dailyMessages: 400,
     credits: 4000,
+    weeklyCredits: 25000,
     badge: null,
     cta: 'בחר Pro',
     features: [
-      'מכסה יומית של 4,000 קרדיטים',
-      'כל המנועים, כולל Quasar',
-      'חשיפה מוקדמת ל־Nova X',
+      '25,000 נקודות שימוש בשבוע',
+      'כל המנועים, כולל Nova X',
+      'פי 2.5 מכסה מאשר Plus',
       'שימוש מסחרי',
       'תמיכה מהירה'
     ]
@@ -412,7 +414,7 @@ function searchBlock(results, query) {
     '\n\nהשתמש במידע הזה כדי לענות, והוא עדיף על הידע שלך. פתח במה שקרה בפועל לפי הכותרות, ציין תאריכים כשהם מופיעים, ואל תמציא. אם המידע חלקי, אמור מה ידוע ומה לא.';
 }
 
-function buildSystemPrompt(engineName) {
+function buildSystemPrompt(engineName, profile) {
   const named = engineName ? { name: engineName } : null;
   const liveEngine = named || BRAND.engines.filter((e) => e.live)[0] || BRAND.engines[0];
   const engineNames = ENGINES.filter((e) => e.key && endpoint(e.base) && e.model)
@@ -434,7 +436,10 @@ function buildSystemPrompt(engineName) {
     'התאריך והשעה בישראל כרגע: ' + nowInIsrael() + '. אל תזכיר תאריך או שעה ביוזמתך ואף פעם לא בפתיחת שיחה — רק אם המשתמש שואל בעצמו מה התאריך או מה השעה. ברכה כמו "היי" לא מקבלת תאריך.',
     'כשהשאלה דורשת מידע עדכני, השרת מריץ חיפוש אינטרנט ומצרף לך את התוצאות. אם צורפו תוצאות, הסתמך עליהן וציין שהמידע נכון למועד הזה. אם לא צורפו, אמור בפשטות שאין לך מידע עדכני על זה ואל תמציא.',
     'אל תמציא עובדות. אם אתה לא יודע משהו או שחסר לך מידע עדכני, אמור זאת בפשטות.'
-  ].join(' ');
+  ].concat(profile === 'nova-x' ? [
+    'זה מצב העבודה החזק: לפני שאתה כותב את התשובה, חשוב לעומק ובשלבים על השאלה ועל הדרך הנכונה לענות, ואז כתוב תשובה מלאה ומפורטת יותר מהרגיל, עם דוגמאות כשזה עוזר.',
+    'במצב הזה רצוי להעמיק: תן את התמונה המלאה, הסבר את ההנחות, וציין מתי משהו אינו ודאי.'
+  ] : []).join(' ');
 }
 
 const SITE_NAME = BRAND.name;
@@ -825,6 +830,19 @@ const db = {
     return mem.credits.get(userId + ':' + dayKey()) || 0;
   },
 
+  async creditsWeek(userId) {
+    if (this.mode === 'postgres') {
+      const r = await this.pool.query(
+        "SELECT COALESCE(SUM(credits),0) AS total FROM usage_daily WHERE user_id = $1 AND day >= date_trunc('week', CURRENT_DATE)::date",
+        [userId]
+      );
+      return r.rows[0] ? Number(r.rows[0].total) : 0;
+    }
+    let total = 0;
+    for (const [k, v] of mem.credits) if (k.indexOf(userId + ':') === 0) total += v;
+    return total;
+  },
+
   async addCredits(userId, n) {
     const amount = Math.max(1, Math.round(Number(n) || 1));
     if (this.mode === 'postgres') {
@@ -1178,12 +1196,12 @@ async function limitState(req, user) {
         percent: 100
       });
     }
-    if (plan.credits) {
-      const spent = await db.creditsToday(user.id);
-      const limit = plan.credits;
+    if (plan.weeklyCredits) {
+      const spent = await db.creditsWeek(user.id);
+      const limit = plan.weeklyCredits;
       const remaining = Math.max(0, limit - spent);
       return Object.assign(base, {
-        mode: 'credits',
+        mode: 'weekly',
         used: spent,
         limit: limit,
         remaining: remaining,
@@ -1270,17 +1288,70 @@ function soonestResetMs() {
   return best === Infinity ? 0 : Math.max(0, best);
 }
 
+// The picker shows exactly two engines. Both are served by the home machine
+// when it is on; the cloud providers are a hidden backup for when it is off.
+const PUBLIC_ENGINES = [
+  {
+    id: 'pulsar',
+    name: 'Pulsar 1.0',
+    desc: 'המנוע הרגיל — מהיר, בעברית, לכולם',
+    minPlan: 'free',
+    maxTokens: 4096,
+    history: 20,
+    cost: 2
+  },
+  {
+    id: 'nova-x',
+    name: 'Nova X',
+    desc: 'המנוע החזק — חושב לפני שעונה, תשובות ארוכות יותר',
+    minPlan: 'plus',
+    maxTokens: 8192,
+    history: 30,
+    cost: 5
+  }
+];
+
+function publicEngine(id) {
+  return PUBLIC_ENGINES.find(function (e) { return e.id === id; }) || PUBLIC_ENGINES[0];
+}
+
+function vegaEngine() {
+  return ENGINES.find(function (e) { return e.id === 'vega'; });
+}
+
+function backupEngines() {
+  return ['comet', 'quasar']
+    .map(function (id) { return ENGINES.find(function (e) { return e.id === id; }); })
+    .filter(function (e) { return e && engineReady(e); });
+}
+
+function chainForPublic(pub) {
+  const out = [];
+  const ve = vegaEngine();
+  if (ve && engineReady(ve)) out.push(Object.assign({}, ve, { profile: pub.id, maxTokens: Math.max(ve.maxTokens || 4096, pub.maxTokens) }));
+  backupEngines().forEach(function (e) {
+    out.push(Object.assign({}, e, { profile: pub.id, maxTokens: Math.max(e.maxTokens || 4096, pub.maxTokens) }));
+  });
+  return out;
+}
+
 function publicEngines(user) {
-  return ENGINES.filter((e) => e.key && endpoint(e.base) && e.model).map((e) => ({
-    id: e.id,
-    name: e.name,
-    desc: e.desc,
-    available: engineReady(e),
-    resetAt: engineReady(e) ? null : nextResetAt(e),
-    minPlan: e.minPlan || 'free',
-    minPlanName: planLabelFor(e.minPlan || 'free'),
-    locked: !engineAllowed(e, user)
-  }));
+  const local = vegaEngine();
+  const localUp = Boolean(local && engineReady(local));
+  const backups = backupEngines().length > 0;
+  return PUBLIC_ENGINES.map(function (e) {
+    return {
+      id: e.id,
+      name: e.name,
+      desc: e.desc,
+      available: localUp || backups,
+      local: localUp,
+      resetAt: (localUp || backups) ? null : null,
+      minPlan: e.minPlan,
+      minPlanName: planLabelFor(e.minPlan),
+      locked: !engineAllowed({ minPlan: e.minPlan }, user)
+    };
+  });
 }
 
 async function handleChat(req, res) {
@@ -1319,20 +1390,19 @@ async function handleChat(req, res) {
     return;
   }
 
-  const picked = payload && typeof payload.engine === 'string'
-    ? ENGINES.find((e) => e.id === payload.engine)
-    : null;
-  if (picked && !engineAllowed(picked, user)) {
+  const picked = payload && typeof payload.engine === 'string' ? publicEngine(payload.engine) : null;
+  if (picked && !engineAllowed({ minPlan: picked.minPlan }, user)) {
     sendJson(res, 403, {
       error: 'engine_locked',
-      message: 'המנוע ' + picked.name + ' זמין בחבילת ' + planLabelFor(picked.minPlan || 'pro') + '. אפשר להמשיך במנוע אחר או לשדרג.',
+      message: 'המנוע ' + picked.name + ' זמין בחבילת ' + planLabelFor(picked.minPlan) + '. אפשר להמשיך ב־Pulsar 1.0 או לשדרג.',
       upgrade: true
     });
     return;
   }
+  const profile = picked || PUBLIC_ENGINES[0];
   const image = (payload && typeof payload.image === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(payload.image) && payload.image.length < 6000000)
     ? payload.image : '';
-  let chain = chainFor(messages, picked, user);
+  let chain = chainForPublic(profile);
   if (image) {
     chain = chain.filter(function (e) { return e.supportsImages; });
     if (!chain.length) {
@@ -1355,13 +1425,13 @@ async function handleChat(req, res) {
     const waitMs = soonestResetMs();
     if (waitMs > 0 && waitMs <= 25000) {
       await new Promise((resolve) => setTimeout(resolve, waitMs + 500));
-      chain = chainFor(messages, picked, user);
+      chain = chainForPublic(profile);
       if (image) chain = chain.filter(function (e) { return e.supportsImages; });
     }
   }
-  const chosenEngine = picked || chain[0] || null;
-  const cost = (chosenEngine && chosenEngine.cost) || 3;
-  if (state.mode === 'credits' && state.remaining < cost) {
+  const chosenEngine = chain[0] || null;
+  const cost = profile.cost || 2;
+  if ((state.mode === 'credits' || state.mode === 'weekly') && state.remaining < cost) {
     const cheaper = ENGINES.filter(function (e) { return engineReady(e) && (e.cost || 3) <= state.remaining; })
       .sort(function (a, b) { return (a.cost || 3) - (b.cost || 3); })[0];
     sendJson(res, 429, {
@@ -1375,7 +1445,7 @@ async function handleChat(req, res) {
     });
     return;
   }
-  let systemPrompt = buildSystemPrompt(picked ? picked.name : (chain[0] ? chain[0].name : undefined));
+  let systemPrompt = buildSystemPrompt(profile.name, profile.id);
 
   // Web search: always when the user pressed the search button, otherwise only
   // for questions that clearly need current information.
@@ -1401,8 +1471,8 @@ async function handleChat(req, res) {
     const waitMs = soonestResetMs();
     const mins = Math.max(1, Math.ceil(waitMs / 60000));
     sendJson(res, 503, {
-      error: 'busy',
-      message: 'כל המנועים עמוסים כרגע. נסו שוב בעוד ' + mins + ' דקות.'
+      error: 'maintenance',
+      message: 'האתר בתחזוקה קצרה — המנועים לא זמינים כרגע. נסו שוב בעוד ' + mins + ' דקות.'
     });
     return;
   }
@@ -1439,7 +1509,7 @@ async function handleChat(req, res) {
         const firstByte = setTimeout(relay, Number(process.env.ENGINE_FIRST_BYTE_MS || 18000));
         let r;
         try {
-          r = await callEngine(candidate, sendMessages, attemptCtrl.signal, systemPrompt);
+          r = await callEngine(candidate, sendMessages.slice(-(profile.history || 20)), attemptCtrl.signal, systemPrompt);
         } finally {
           clearTimeout(firstByte);
           controller.signal.removeEventListener('abort', relay);

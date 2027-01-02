@@ -290,6 +290,8 @@ if(page==='app'){
   if(usage.unlimited){
    if(chip)chip.textContent='ללא הגבלה';
    if(today){today.textContent='';today.hidden=true}
+  }else if(usage.mode==='weekly'){
+   if(today){today.hidden=false;today.innerHTML='נשארו '+ltr(num(usage.percent))+'% מהיתרה השבועית'}
   }else{
    if(today){today.hidden=false;today.innerHTML=ltr(num(usage.used))+' מתוך '+ltr(num(usage.limit))+' הודעות היום'}
   }
