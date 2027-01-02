@@ -33,7 +33,7 @@ html[data-theme=light] .hero canvas{opacity:.16}
 .wrap>section{position:relative;padding-block:clamp(56px,7vw,104px);border-block-start:1px solid var(--line)}
 .wrap>section:first-of-type{border-block-start:0}
 .wrap>section>h2{font-size:clamp(26px,3vw,40px);letter-spacing:-.035em}
-.wrap>section>h2::before{content:"—";color:var(--muted);margin-inline-end:14px;font-weight:400}
+
 
 /* ---------- reveal ---------- */
 .rv{opacity:0;transform:translateY(20px)}
