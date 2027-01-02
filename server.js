@@ -154,6 +154,7 @@ const ENGINES = [
     id: 'quasar',
     tier: 'heavy',
     minPlan: 'pro',
+    supportsImages: true,
     name: 'Quasar',
     desc: 'מנוע הקוד והתשובות הארוכות',
     base: process.env.UNCL_BASE_URL || '',
@@ -318,7 +319,7 @@ function rssItems(xml, source) {
 async function feedSearch(query) {
   const lists = await Promise.all(NEWS_FEEDS.map(async (feed) => {
     const xml = await fetchWithTimeout(feed.url, {
-      headers: { 'User-Agent': 'NovaxAI/2.0 (+https://novaxai-app.onrender.com)', 'Accept': 'application/rss+xml, application/xml, text/xml' }
+      headers: { 'User-Agent': 'NovaxAI/2.0 (+https://novaxai-c7ak.onrender.com)', 'Accept': 'application/rss+xml, application/xml, text/xml' }
     }, 7000);
     return rssItems(xml, feed.name);
   }));
@@ -1329,7 +1330,22 @@ async function handleChat(req, res) {
     });
     return;
   }
+  const image = (payload && typeof payload.image === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(payload.image) && payload.image.length < 6000000)
+    ? payload.image : '';
   let chain = chainFor(messages, picked, user);
+  if (image) {
+    chain = chain.filter(function (e) { return e.supportsImages; });
+    if (!chain.length) {
+      sendJson(res, 400, {
+        error: 'image_not_supported',
+        message: picked
+          ? 'המנוע הזה לא קורא תמונות. אפשר לבחור מנוע תומך תמונות או לשלוח את השאלה בטקסט.'
+          : 'כרגע אין מנוע זמין שקורא תמונות. נסו שוב מאוחר יותר או כתבו את השאלה בטקסט.',
+        upgrade: false
+      });
+      return;
+    }
+  }
   if (!chain.length) {
     // Every engine is cooling down. If one comes back within a few seconds,
     // wait for it instead of failing a visitor who is watching the page.
@@ -1337,6 +1353,7 @@ async function handleChat(req, res) {
     if (waitMs > 0 && waitMs <= 25000) {
       await new Promise((resolve) => setTimeout(resolve, waitMs + 500));
       chain = chainFor(messages, picked, user);
+      if (image) chain = chain.filter(function (e) { return e.supportsImages; });
     }
   }
   const chosenEngine = picked || chain[0] || null;
@@ -1385,6 +1402,18 @@ async function handleChat(req, res) {
       message: 'כל המנועים עמוסים כרגע. נסו שוב בעוד ' + mins + ' דקות.'
     });
     return;
+  }
+
+  let sendMessages = messages;
+  if (image) {
+    const lastMsg = messages[messages.length - 1];
+    sendMessages = messages.slice(0, -1).concat([{
+      role: 'user',
+      content: [
+        { type: 'text', text: String(lastMsg && lastMsg.content || 'מה יש בתמונה?') },
+        { type: 'image_url', image_url: { url: image } }
+      ]
+    }]);
   }
 
   const controller = new AbortController();

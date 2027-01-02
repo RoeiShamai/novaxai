@@ -201,8 +201,16 @@ async function readPdf(bytes){
  return result.join('\n').trim()
 }
 async function attachment(file){
+ const isImage=/^image\//.test(file.type||'')||/\.(png|jpe?g|gif|webp|heic|heif)$/i.test(file.name);
+ if(isImage){
+  if(file.size>4194304)throw Error('גודל התמונה המרבי הוא 4 מגה־בייט.');
+  const dataUrl=await new Promise((resolve,reject)=>{
+   const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error('קריאת התמונה נכשלה.'));r.readAsDataURL(file)
+  });
+  return {name:file.name,dataUrl:dataUrl,prefix:''}
+ }
  if(file.size>1048576)throw Error('גודל הקובץ המרבי הוא מגה־בייט אחד.');
- if(/^(image|audio|video)\//.test(file.type||'')||/\.(png|jpe?g|gif|webp|heic|heif|mp3|m4a|wav|ogg|opus|mp4|mov)$/i.test(file.name))throw Error('תמונות והקלטות עוד לא נתמכות — המנועים הזמינים עכשיו קוראים טקסט בלבד. נעדכן בקרוב.');
+ if(/^(audio|video)\//.test(file.type||'')||/\.(mp3|m4a|wav|ogg|opus|mp4|mov)$/i.test(file.name))throw Error('הקלטות ווידאו עוד לא נתמכים — אפשר לשלוח תמונה, קובץ טקסט או לכתוב את השאלה. נעדכן בקרוב.');
  if(!/\.(txt|md|csv|json|html|js|py|pdf)$/i.test(file.name))throw Error('אפשר לצרף רק קובצי טקסט או מסמך עם טקסט קריא.');
  const bytes=await new Promise((resolve,reject)=>{
   const r=new FileReader();r.onload=()=>resolve(new Uint8Array(r.result));r.onerror=()=>reject(Error('קריאת הקובץ נכשלה.'));r.readAsArrayBuffer(file)
@@ -269,8 +277,15 @@ if(page==='app'){
  function resize(){input.style.height='auto';input.style.height=input.scrollHeight+2+'px';controls()}
  input.oninput=resize;
  function meters(){
-  $('#today').innerHTML=ltr(num(usage.used))+' מתוך '+ltr(num(usage.limit))+' הודעות היום';
-  $('#meter').hidden=true;controls()
+  const today=$('#today'),chip=$('#whoPlan');
+  if(usage.unlimited){
+   if(chip)chip.textContent='ללא הגבלה';
+   if(today){today.textContent='';today.hidden=true}
+  }else{
+   if(today){today.hidden=false;today.innerHTML=ltr(num(usage.used))+' מתוך '+ltr(num(usage.limit))+' הודעות היום'}
+  }
+  const meter=$('#meter');if(meter)meter.hidden=true;
+  controls()
  }
  async function status(){
   try{usage=await api('/api/status');quota=usage.message||'';canUpgrade=true;meters()}
@@ -399,13 +414,14 @@ if(page==='app'){
  }
  async function send(){
   if(!ready||running||reading||usage.remaining===0||(!input.value.trim()&&!attached))return;
-  const original=input.value,content=(attached?.prefix||'')+original;
+  const original=input.value,content=(attached?.prefix||'')+original||(attached?.dataUrl?'מה יש בתמונה?':'');
   if(content.length>24000){notice.textContent='ההודעה והקובץ יחד חורגים ממגבלת התווים. קצרו את הטקסט ונסו שוב.';return}
   const user={role:'user',content},answer={role:'assistant',content:''};
   if(attached)Object.assign(user,{attachment:attached.name,prompt:original});
   const body={messages:[...(active?.messages||[]),user].slice(-20).map(({role,content})=>({role,content:content.slice(0,24000)}))};
   if(selected)body.engine=selected;
   if(searchOn)body.search=true;
+  if(attached&&attached.dataUrl)body.image=attached.dataUrl;
   running=new AbortController();stopped=false;dismiss();notice.textContent='';input.value='';sources=[];
   resize();
   const question=add(user),reply=add(answer);
@@ -454,7 +470,7 @@ if(page==='app'){
   try{
    const me=await api('/api/me'),u=me.user;session(u);
    avatar.textContent=u.name?.[0]||'—';avatar.disabled=false;
-   $('#who').innerHTML='<strong>'+esc(u.name)+'</strong><small>'+ltr(u.email)+'</small><span class="chip">'+esc(u.planName)+'</span>';
+   $('#who').innerHTML='<strong>'+esc(u.name)+'</strong><small class="mail">'+ltr(u.email)+'</small><div class="who-line"><span class="chip" id="whoPlan">'+esc(u.planName)+'</span><small id="today"></small></div>';
    usage=me.usage||{};meters();
    const loading=Promise.all([status(),engines()]);
    try{store=await archive(u.email)}catch{toast('שמירת שיחות לא זמינה כרגע.')}
