@@ -1211,7 +1211,7 @@ async function handleChat(req, res) {
     return;
   }
   const state = await limitState(req, user);
-  if (state.remaining <= 0) {
+  if (state.remaining !== null && state.remaining !== undefined && state.remaining <= 0) {
     sendJson(res, 429, {
       error: 'rate_limited',
       message: user
@@ -1254,14 +1254,21 @@ async function handleChat(req, res) {
   }
   let systemPrompt = buildSystemPrompt(picked ? picked.name : (chain[0] ? chain[0].name : undefined));
 
-  // Current-information questions get a real search, injected as context.
+  // Web search: always when the user pressed the search button, otherwise only
+  // for questions that clearly need current information.
   const lastUser = messages[messages.length - 1];
   const lastText = lastUser && lastUser.content ? lastUser.content : '';
-  if (lastText && lastText.length < 400 && SEARCH_HINTS.test(lastText)) {
+  const wantSearch = payload && payload.search === true;
+  const searchSources = [];
+  if (lastText && (wantSearch || (lastText.length < 400 && SEARCH_HINTS.test(lastText)))) {
     try {
-      const results = await webSearch(lastText.replace(/\s+/g, ' ').slice(0, 200));
+      const q = lastText.replace(/\s+/g, ' ').slice(0, 200);
+      const results = await webSearch(q);
       const block = searchBlock(results, lastText.slice(0, 120));
       if (block) systemPrompt = systemPrompt + ' ' + block;
+      results.slice(0, 6).forEach(function (r) {
+        if (r && r.url) searchSources.push({ title: String(r.title || '').slice(0, 160), url: String(r.url), site: String(r.url).replace(/^https?:\/\//, '').split('/')[0] });
+      });
       console.log('[search] ' + results.length + ' results for: ' + lastText.slice(0, 60));
     } catch (e) {
       console.error('[search] failed: ' + (e && e.message));
@@ -1360,6 +1367,9 @@ async function handleChat(req, res) {
     'X-Accel-Buffering': 'no'
   });
   res.write(': open\n\n');
+  if (searchSources.length) {
+    try { res.write('data: ' + JSON.stringify({ sources: searchSources }) + '\n\n'); } catch (e) {}
+  }
 
   const MAX_CONTINUE = Number(process.env.MAX_CONTINUE_ROUNDS || 4);
   const MAX_TOTAL_CHARS = Number(process.env.MAX_ANSWER_CHARS || 60000);
