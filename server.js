@@ -281,6 +281,72 @@ async function duckSearch(query) {
   return out;
 }
 
+// News RSS: the feeds are built for machines, so they answer a datacenter IP
+// where DuckDuckGo and Google News refuse it.
+const NEWS_FEEDS = [
+  { name: 'ynet', url: 'https://www.ynet.co.il/Integration/StoryRss2.xml' },
+  { name: 'walla', url: 'https://rss.walla.co.il/feed/1?type=main' }
+];
+
+function rssItems(xml, source) {
+  const out = [];
+  const blocks = String(xml || '').match(/<item[\s\S]*?<\/item>/g) || [];
+  for (const block of blocks) {
+    const pick = (tag) => {
+      const m = block.match(new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)<\\/' + tag + '>'));
+      if (!m) return '';
+      return stripTags(String(m[1]).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1'));
+    };
+    const title = pick('title');
+    let link = pick('link');
+    if (!link) {
+      const guid = block.match(/<guid[^>]*>([\s\S]*?)<\/guid>/);
+      if (guid) link = stripTags(guid[1]);
+    }
+    if (!title || !/^https?:/.test(link)) continue;
+    out.push({
+      title: title,
+      url: link,
+      snippet: pick('description').slice(0, 240),
+      date: pick('pubDate'),
+      source: source
+    });
+  }
+  return out;
+}
+
+async function feedSearch(query) {
+  const lists = await Promise.all(NEWS_FEEDS.map(async (feed) => {
+    const xml = await fetchWithTimeout(feed.url, {
+      headers: { 'User-Agent': 'NovaxAI/2.0 (+https://novaxai-app.onrender.com)', 'Accept': 'application/rss+xml, application/xml, text/xml' }
+    }, 7000);
+    return rssItems(xml, feed.name);
+  }));
+  const all = [];
+  for (const list of lists) for (const item of list) all.push(item);
+  if (!all.length) return [];
+  const stop = /^(מה|מהי|איך|למה|מי|מתי|איפה|היום|אתמול|מחר|קרה|קורה|יש|את|של|על|עם|בישראל|ישראל|השבוע|החודש|השנה|חדשות|עדכון|עדכני)$/;
+  const tokens = String(query || '').split(/[\s,.:;!?"'()\-]+/).map((w) => w.trim()).filter((w) => w.length > 2 && !stop.test(w));
+  const scored = all.map((item) => {
+    const hay = (item.title + ' ' + item.snippet).toLowerCase();
+    let score = 0;
+    for (const token of tokens) if (hay.indexOf(token.toLowerCase()) !== -1) score += 2;
+    const when = Date.parse(item.date || '');
+    if (Number.isFinite(when)) score += Math.max(0, 1 - (Date.now() - when) / (1000 * 60 * 60 * 24 * 2));
+    return { item: item, score: score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  const seen = new Set();
+  const out = [];
+  for (const row of scored) {
+    if (seen.has(row.item.url)) continue;
+    seen.add(row.item.url);
+    out.push(row.item);
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
 async function wikiSearch(query) {
   const url = 'https://he.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=' + encodeURIComponent(query);
   const body = await fetchWithTimeout(url, { headers: { 'User-Agent': 'NovaxAI/2.0' } }, 6000);
@@ -321,7 +387,7 @@ async function newsSearch(query) {
 
 async function webSearch(query) {
   if (!query || !String(query).trim()) return [];
-  const attempts = [duckSearch, newsSearch, wikiSearch];
+  const attempts = [feedSearch, wikiSearch, duckSearch, newsSearch];
   for (const attempt of attempts) {
     try {
       const results = await attempt(query);
@@ -333,9 +399,16 @@ async function webSearch(query) {
 
 function searchBlock(results, query) {
   if (!results || !results.length) return '';
-  const lines = results.map((r, i) => (i + 1) + '. ' + r.title + ' (' + r.url + ')\n   ' + r.snippet).join('\n');
+  const lines = results.map((r, i) => {
+    let when = '';
+    const t = Date.parse(r.date || '');
+    if (Number.isFinite(t)) {
+      try { when = ' · ' + new Intl.DateTimeFormat('he-IL', { timeZone: SITE_TZ, dateStyle: 'short', timeStyle: 'short' }).format(new Date(t)); } catch (e) {}
+    }
+    return (i + 1) + '. ' + r.title + (when ? ' (' + when + ')' : '') + ' — ' + r.url + '\n   ' + r.snippet;
+  }).join('\n');
   return 'מידע שנשלף עכשיו מהאינטרנט (שאילתת חיפוש: "' + query + '"):\n' + lines +
-    '\n\nהשתמש במידע הזה כדי לענות. אם הוא חלקי, אמור מה ידוע ומה לא, ואל תמציא.';
+    '\n\nהשתמש במידע הזה כדי לענות, והוא עדיף על הידע שלך. פתח במה שקרה בפועל לפי הכותרות, ציין תאריכים כשהם מופיעים, ואל תמציא. אם המידע חלקי, אמור מה ידוע ומה לא.';
 }
 
 function buildSystemPrompt(engineName) {
@@ -1866,42 +1939,6 @@ async function handle(req, res) {
       configured: Boolean(ve && ve.base),
       online: Boolean(ve && engineReady(ve))
     });
-    return;
-  }
-
-  if (pathOnly === '/api/diag/search' && req.method === 'GET') {
-    const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (!(process.env.GITHUB_TOKEN && bearer === process.env.GITHUB_TOKEN)) {
-      sendJson(res, 403, { error: 'forbidden' });
-      return;
-    }
-    const u = new URL(req.url, 'http://localhost');
-    const probeUrl = u.searchParams.get('url');
-    if (probeUrl && /^https:\/\//.test(probeUrl)) {
-      try {
-        const r = await fetch(probeUrl, { headers: { 'User-Agent': 'NovaxAI/2.0 (+https://novaxai-app.onrender.com)', 'Accept': '*/*' } });
-        const txt = await r.text();
-        sendJson(res, 200, { url: probeUrl, status: r.status, bytes: txt.length, sample: txt.slice(0, 300) });
-      } catch (e) {
-        sendJson(res, 200, { url: probeUrl, error: String((e && e.message) || e) });
-      }
-      return;
-    }
-    const q = u.searchParams.get('q') || 'ישראל';
-    const out = {};
-    const probe = async (name, url, opts) => {
-      try {
-        const r = await fetch(url, Object.assign({}, opts || {}));
-        const txt = await r.text();
-        out[name] = { status: r.status, bytes: txt.length, sample: txt.slice(0, 140) };
-      } catch (e) {
-        out[name] = { error: String((e && e.message) || e) };
-      }
-    };
-    await probe('ddg', 'https://html.duckduckgo.com/html/?kl=il-he&q=' + encodeURIComponent(q), { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36' } });
-    await probe('news', 'https://news.google.com/rss/search?hl=he&gl=IL&ceid=IL:he&q=' + encodeURIComponent(q), { headers: { 'User-Agent': 'NovaxAI/2.0' } });
-    await probe('wiki', 'https://he.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=' + encodeURIComponent(q), { headers: { 'User-Agent': 'NovaxAI/2.0' } });
-    sendJson(res, 200, out);
     return;
   }
 
