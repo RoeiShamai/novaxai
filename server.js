@@ -1839,6 +1839,28 @@ async function handleAdmin(req, res, pathOnly) {
     return;
   }
 
+  if (pathOnly === '/api/admin/vega-package' && req.method === 'GET') {
+    const token = process.env.VEGA_TOKEN || '';
+    if (!token) {
+      sendJson(res, 503, { error: 'not_configured', message: 'טוקן ההרשמה של Vega לא מוגדר בשרת.' });
+      return;
+    }
+    try {
+      const tpl = fs.readFileSync(path.join(PUBLIC_DIR, 'vega', 'install-vega.template.ps1'), 'utf8');
+      const body = tpl.split('__VEGA_TOKEN__').join(token);
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': 'attachment; filename="install-vega.ps1"',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      res.end(body);
+    } catch (e) {
+      sendJson(res, 500, { error: 'template_missing', message: 'קובץ ההתקנה לא נמצא.' });
+    }
+    return;
+  }
+
   if (pathOnly === '/api/admin/publish' && req.method === 'POST') {
     const ghToken = process.env.GITHUB_TOKEN || '';
     const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
