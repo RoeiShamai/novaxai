@@ -1399,10 +1399,10 @@ async function limitState(req, user) {
     // Admin and owner accounts are exempt from every site-side quota and credit limit.
     if (isAdmin(user) || isOwner(user)) {
       return Object.assign(base, {
-        mode: plan.credits ? 'credits' : 'messages',
+        mode: 'unlimited',
         unlimited: true,
-        used: 0,
-        limit: plan.credits || plan.dailyMessages,
+        used: null,
+        limit: null,
         remaining: null,
         percent: 100
       });
@@ -2633,6 +2633,7 @@ async function handle(req, res) {
       remaining: state.remaining,
       used: state.used,
       limit: state.limit,
+      unlimited: Boolean(state.unlimited),
       mode: state.mode || 'messages',
       percent: state.percent,
       site: SITE_NAME,
@@ -2647,7 +2648,7 @@ async function handle(req, res) {
     const state = await limitState(req, user);
     sendJson(res, 200, {
       user: user ? { name: user.name, email: user.email, plan: user.plan, planName: planFor(user.plan).name, planUntil: user.plan_until || null, created_at: user.created_at } : null,
-      usage: { used: state.used, limit: state.limit, remaining: state.remaining, mode: state.mode || 'messages', percent: state.percent },
+      usage: { used: state.used, limit: state.limit, remaining: state.remaining, unlimited: Boolean(state.unlimited), mode: state.mode || 'messages', percent: state.percent },
       plan: planFor(user ? user.plan : 'free'),
       plans: publicPlans(),
       storage: db.mode

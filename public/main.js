@@ -274,7 +274,7 @@ if(page==='app'){
   if(!e.target.closest('#engine,#options'))popup(engine,options,false)
  });
  function controls(){
-  const blocked=usage.remaining===0,on=!!running;
+  const blocked=!usage.unlimited&&usage.remaining===0,on=!!running;
   $('fieldset').disabled=!ready||blocked;
   input.disabled=on;
   $('#attach').disabled=on;engine.disabled=on;searchBtn.disabled=on;
@@ -292,6 +292,7 @@ if(page==='app'){
   if(usage.unlimited){
    if(chip)chip.textContent='ללא הגבלה';
    if(today){today.textContent='';today.hidden=true}
+   const meterEl=$('#meter');if(meterEl)meterEl.hidden=true;
   }else if(usage.mode==='weekly'){
    if(today){today.hidden=false;today.innerHTML='נשארו '+ltr(num(usage.percent))+'% מהיתרה השבועית'}
   }else{
@@ -304,6 +305,10 @@ if(page==='app'){
   try{usage=await api('/api/status');quota=usage.message||'';canUpgrade=true;meters()}
   catch(e){retry($('#meter'),e,status)}
  }
+ // A tab that was left open keeps the quota it was given. Read it again when
+ // the tab comes back, so a plan or exemption change lands without a reload.
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)status()});
+ addEventListener('focus',()=>status());
  async function engines(){
   options.textContent='בטעינה…';
   try{
