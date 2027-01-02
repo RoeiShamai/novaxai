@@ -29,6 +29,11 @@ try {
 const PORT = process.env.PORT || 10000;
 const DATABASE_URL = String(process.env.DATABASE_URL || '').trim();
 const SESSION_COOKIE = 'nx_session';
+// Google sign-in. The client ID is public (it ships to the browser), so it can
+// live here; GOOGLE_CLIENT_ID overrides it without a code change.
+const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || '257470338813-r9cou137du08paq7f5lmi0i1ebe7esei.apps.googleusercontent.com').trim();
+const GOOGLE_ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
+const GOOGLE_CERTS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const COOKIE_SECURE = process.env.COOKIE_SECURE !== '0';
 
@@ -466,6 +471,7 @@ const PAGES = {
   '/signup': 'auth.html',
   '/plans': 'plans.html',
   '/account': 'account.html',
+  '/privacy': 'privacy.html',
   '/admin': 'admin.html'
 };
 
@@ -724,6 +730,8 @@ const SCHEMA = [
      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
    )`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_until TIMESTAMPTZ`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_idx ON users(google_sub) WHERE google_sub IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS gifts (
      id BIGSERIAL PRIMARY KEY,
      code TEXT NOT NULL UNIQUE,
@@ -776,18 +784,51 @@ const db = {
     const name = input.name;
     const email = input.email;
     const hash = input.hash;
+    const googleSub = input.googleSub || null;
     if (this.mode === 'postgres') {
       const r = await this.pool.query(
-        'INSERT INTO users (name, email, pass_hash) VALUES ($1, $2, $3) RETURNING id, name, email, plan, created_at',
-        [name, email, hash]
+        'INSERT INTO users (name, email, pass_hash, google_sub) VALUES ($1, $2, $3, $4) RETURNING id, name, email, plan, created_at',
+        [name, email, hash, googleSub]
       );
       return normalUser(r.rows[0]);
     }
     const id = mem.seq++;
-    const user = { id: id, name: name, email: email, pass_hash: hash, plan: 'free', created_at: new Date().toISOString(), last_login_at: null };
+    const user = { id: id, name: name, email: email, pass_hash: hash, google_sub: googleSub, plan: 'free', created_at: new Date().toISOString(), last_login_at: null };
     mem.users.set(id, user);
     mem.byEmail.set(email, id);
     return normalUser(user);
+  },
+
+  async userByGoogle(sub) {
+    if (!sub) return null;
+    if (this.mode === 'postgres') {
+      const r = await this.pool.query(
+        'SELECT id, name, email, pass_hash, plan, plan_until, google_sub, created_at, last_login_at FROM users WHERE google_sub = $1',
+        [sub]
+      );
+      return r.rows[0] ? normalUser(r.rows[0]) : null;
+    }
+    for (const u of mem.users.values()) if (u.google_sub === sub) return normalUser(u);
+    return null;
+  },
+
+  // A Google sign-in for an email that already has an account takes the account
+  // over: the old password stops working and every old session is dropped.
+  async attachGoogle(userId, sub) {
+    if (this.mode === 'postgres') {
+      await this.pool.query("UPDATE users SET google_sub = $2, pass_hash = 'google$' WHERE id = $1", [userId, sub]);
+      return;
+    }
+    const u = mem.users.get(Number(userId));
+    if (u) { u.google_sub = sub; u.pass_hash = 'google$'; }
+  },
+
+  async dropSessions(userId) {
+    if (this.mode === 'postgres') {
+      await this.pool.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
+      return;
+    }
+    for (const [token, sess] of mem.sessions) if (Number(sess.userId) === Number(userId)) mem.sessions.delete(token);
   },
 
   async userByEmail(email) {
@@ -1943,6 +1984,101 @@ async function handleLogin(req, res) {
   }
 }
 
+// ---- Google sign-in -------------------------------------------------------
+// The browser hands us a signed ID token; we check the signature against
+// Google's published keys and the claims before trusting anything in it.
+let googleCertCache = { at: 0, keys: [] };
+
+async function googleCerts() {
+  if (googleCertCache.keys.length && Date.now() - googleCertCache.at < 60 * 60 * 1000) return googleCertCache.keys;
+  const r = await fetch(GOOGLE_CERTS_URL);
+  if (!r.ok) throw new Error('certs ' + r.status);
+  const body = await r.json();
+  const keys = Array.isArray(body && body.keys) ? body.keys : [];
+  if (!keys.length) throw new Error('no certs');
+  googleCertCache = { at: Date.now(), keys: keys };
+  return keys;
+}
+
+async function verifyGoogleToken(idToken) {
+  const parts = String(idToken || '').split('.');
+  if (parts.length !== 3) throw new Error('malformed token');
+  const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+  const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  if (header.alg !== 'RS256') throw new Error('bad alg');
+  const keys = await googleCerts();
+  const jwk = keys.filter(function (k) { return k.kid === header.kid; })[0];
+  if (!jwk) throw new Error('unknown key');
+  const pub = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  const ok = crypto.verify('RSA-SHA256', Buffer.from(parts[0] + '.' + parts[1]), pub, Buffer.from(parts[2], 'base64url'));
+  if (!ok) throw new Error('bad signature');
+  if (GOOGLE_ISSUERS.indexOf(String(payload.iss)) === -1) throw new Error('bad issuer');
+  if (String(payload.aud) !== GOOGLE_CLIENT_ID) throw new Error('bad audience');
+  if (!payload.exp || Number(payload.exp) * 1000 < Date.now() - 5000) throw new Error('expired');
+  if (payload.email_verified !== true && payload.email_verified !== 'true') throw new Error('email not verified');
+  return payload;
+}
+
+async function handleGoogleAuth(req, res) {
+  const ip = clientIp(req);
+  if (authRateLimited(ip)) {
+    sendJson(res, 429, { error: 'too_many', message: 'יותר מדי ניסיונות. נסו שוב בעוד רבע שעה.' });
+    return;
+  }
+  const body = await readJson(req);
+  const credential = String((body && body.credential) || '');
+  if (!credential) {
+    sendJson(res, 400, { error: 'bad_request', message: 'חסר אישור התחברות מ-Google.' });
+    return;
+  }
+  noteAuthAttempt(ip);
+
+  let payload;
+  try {
+    payload = await verifyGoogleToken(credential);
+  } catch (e) {
+    console.error('[google] token rejected: ' + (e && e.message));
+    sendJson(res, 401, { error: 'invalid', message: 'ההתחברות עם Google לא אושרה. נסו שוב.' });
+    return;
+  }
+
+  const sub = String(payload.sub || '');
+  const email = String(payload.email || '').trim().toLowerCase();
+  if (!sub || !EMAIL_RE.test(email) || email.length > 160) {
+    sendJson(res, 400, { error: 'bad_request', message: 'לא התקבל אימייל תקין מ-Google.' });
+    return;
+  }
+
+  try {
+    let row = await db.userByGoogle(sub);
+    if (!row) {
+      const existing = await db.userByEmail(email);
+      if (existing) {
+        await db.attachGoogle(existing.id, sub);
+        await db.dropSessions(existing.id);
+        row = existing;
+      } else {
+        const cfg = await settings();
+        if (!settingOn(cfg, 'signups', true)) {
+          sendJson(res, 503, { error: 'disabled', message: 'ההרשמה סגורה כרגע. נסו שוב מאוחר יותר.' });
+          return;
+        }
+        const name = String(payload.name || email.split('@')[0] || 'משתמש').trim().slice(0, 60);
+        row = await db.createUser({ name: name, email: email, hash: 'google$', googleSub: sub });
+      }
+    }
+    const user = normalUser(row);
+    const token = newToken();
+    await db.createSession(user.id, token, new Date(Date.now() + SESSION_TTL_MS));
+    await db.touchLogin(user.id);
+    res.setHeader('Set-Cookie', sessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)));
+    sendJson(res, 200, { user: user, plan: planFor(user.plan) });
+  } catch (e) {
+    console.error('[google] sign-in failed: ' + (e && e.message));
+    sendJson(res, 500, { error: 'server_error', message: 'לא הצלחנו להתחבר עם Google. נסו שוב.' });
+  }
+}
+
 async function handleLogout(req, res) {
   const cookies = parseCookies(req);
   const token = cookies[SESSION_COOKIE];
@@ -2422,6 +2558,14 @@ async function handle(req, res) {
     return;
   }
 
+  if (pathOnly === '/api/auth/google' && req.method === 'GET') {
+    sendJson(res, 200, { clientId: GOOGLE_CLIENT_ID });
+    return;
+  }
+  if (pathOnly === '/api/auth/google' && req.method === 'POST') {
+    await handleGoogleAuth(req, res);
+    return;
+  }
   if (pathOnly === '/api/auth/logout' && req.method === 'POST') {
     await handleLogout(req, res);
     return;
