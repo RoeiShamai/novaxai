@@ -1,0 +1,80 @@
+/* Landing first screen, built on the reference's system:
+   warm paper, one lime accent, hairline rules, staggered rise, custom cursor. */
+.wrap{width:min(1520px,92%)}
+.top>.row{height:80px}
+body,.top,article,.btn,.faq details{transition:background-color var(--dur-theme) var(--ease-out),color var(--dur-theme) var(--ease-out),border-color var(--dur-theme) var(--ease-out)}
+
+/* ---------- hero ---------- */
+.hero{position:relative;overflow:hidden;padding:clamp(72px,11vh,150px) 0 clamp(64px,9vh,120px);border-block-end:1px solid var(--line)}
+.hero>div{position:relative;z-index:2;width:min(1520px,92%);margin-inline:auto}
+.hero canvas{position:absolute;inset:0;z-index:0;opacity:.5}
+html[data-theme=light] .hero canvas{opacity:.16}
+.hero .ghost{position:absolute;inset-block-start:50%;inset-inline-end:-.03em;z-index:1;translate:0 -50%;
+ font:800 clamp(200px,34vw,460px)/.78 var(--latin);letter-spacing:-.06em;
+ color:transparent;-webkit-text-stroke:1.5px color-mix(in srgb,var(--fg) 26%,transparent);pointer-events:none;user-select:none}
+.hero .meta{margin:0 0 26px;color:var(--muted);font-size:13px;letter-spacing:.14em;font-weight:600}
+.hero h1{font-size:clamp(34px,5.4vw,76px);line-height:1.06;letter-spacing:-.04em;font-weight:800;margin:0 0 26px;max-width:20ch}
+.hero h1 .ln{display:block}
+.hero h1 .hl{position:relative;white-space:nowrap}
+.hero h1 .hl::after{content:"";position:absolute;inset-block-end:.06em;inset-inline:-.02em;block-size:.09em;background:var(--accent);transform:scaleX(0);transform-origin:right;
+ transition:transform var(--dur-fill) var(--ease-out) .55s}
+.hero.in h1 .hl::after{transform:scaleX(1)}
+.hero p.lead{font-size:clamp(17px,1.5vw,21px);color:var(--muted);max-width:34ch;margin:0 0 40px;line-height:1.55}
+.hero .row{gap:26px;flex-wrap:wrap}
+.hero .btn.big{min-block-size:54px;padding-inline:30px;border-radius:var(--pill);font-size:17px;transition:background-color var(--dur-micro) var(--ease-out),color var(--dur-micro) var(--ease-out),transform var(--dur-micro) var(--ease-out)}
+.hero .btn.big:hover{transform:translateY(-1px)}
+.cta-ghost{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:16px;color:var(--fg);
+ padding-block:6px;border-block-end:1px solid var(--line);transition:border-color var(--dur-micro) var(--ease-out)}
+.cta-ghost:hover{border-color:var(--fg);opacity:1}
+.cta-ghost span{transition:transform var(--dur-micro) var(--ease-out)}
+.cta-ghost:hover span{transform:translateY(3px)}
+
+/* section rules and labels, as on the reference */
+.wrap>section{position:relative;padding-block:clamp(56px,7vw,104px);border-block-start:1px solid var(--line)}
+.wrap>section:first-of-type{border-block-start:0}
+.wrap>section>h2{font-size:clamp(26px,3vw,40px);letter-spacing:-.035em}
+.wrap>section>h2::before{content:"—";color:var(--muted);margin-inline-end:14px;font-weight:400}
+
+/* ---------- reveal ---------- */
+.rv{opacity:0;transform:translateY(20px)}
+.hero.in .rv,.rv.in{opacity:1;transform:none;
+ transition:opacity var(--dur-fill) var(--ease-out),transform var(--dur-fill) var(--ease-out)}
+.hero.in .rv.d1{transition-delay:.09s}
+.hero.in .rv.d2{transition-delay:.18s}
+.hero.in .rv.d3{transition-delay:.27s}
+@media(prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none!important}}
+
+/* ---------- custom cursor (desktop pointers only) ---------- */
+@media(hover:hover) and (pointer:fine){
+ body.nx-cur{cursor:none}
+ body.nx-cur a,body.nx-cur button{cursor:none}
+ .cur-dot,.cur-ring{position:fixed;inset-block-start:0;inset-inline-start:0;z-index:99;pointer-events:none;border-radius:50%;
+  transform:translate3d(-50%,-50%,0);will-change:transform}
+ .cur-dot{inline-size:6px;block-size:6px;background:var(--fg);transition:opacity var(--dur-micro) linear}
+ .cur-ring{inline-size:34px;block-size:34px;border:1px solid var(--fg);opacity:.5;
+  transition:inline-size var(--dur-micro) var(--ease-out),block-size var(--dur-micro) var(--ease-out),opacity var(--dur-micro) linear,background-color var(--dur-micro) linear}
+ body.cur-hot .cur-ring{inline-size:56px;block-size:56px;background:color-mix(in srgb,var(--accent) 26%,transparent);opacity:.9;border-color:var(--accent)}
+ body.cur-hot .cur-dot{opacity:0}
+}
+
+/* ---------- full screen menu ---------- */
+dialog#navigation{border:0;padding:0;inline-size:100%;block-size:100%;max-inline-size:none;max-block-size:none;
+ background:var(--bg);color:var(--fg);inset:0}
+dialog#navigation[open]{display:flex;flex-direction:column;gap:6px;padding:24px 22px 40px}
+dialog#navigation a{font-size:clamp(26px,7vw,40px);font-weight:700;letter-spacing:-.03em;padding-block:10px;
+ opacity:0;transform:translateY(14px);animation:menu-rise var(--dur-fill) var(--ease-out) forwards}
+dialog#navigation a:nth-of-type(1){animation-delay:.04s}
+dialog#navigation a:nth-of-type(2){animation-delay:.1s}
+dialog#navigation a:nth-of-type(3){animation-delay:.16s}
+dialog#navigation a:nth-of-type(4){animation-delay:.22s}
+dialog#navigation .icon.close{margin-inline-start:auto}
+@keyframes menu-rise{to{opacity:1;transform:none}}
+@media(max-width:560px){
+ .hero{padding-block:clamp(44px,7vh,72px) clamp(48px,7vh,72px)}
+ .hero .ghost{font-size:clamp(150px,44vw,190px);inset-inline-end:-.14em;opacity:.8}
+ .hero .meta{margin-block-end:18px}
+ .hero h1{margin-block-end:18px}
+ .hero p.lead{margin-block-end:30px}
+ .hero .row{gap:18px}
+ .hero .btn.big{min-block-size:50px;font-size:16px}
+}
