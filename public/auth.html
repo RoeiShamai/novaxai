@@ -1,138 +1,30 @@
-<!DOCTYPE html>
-<html lang="he" dir="rtl" data-theme="dark">
+<!doctype html>
+<html lang="he" dir="rtl">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>NovaxAI — כניסה לחשבון</title>
-<meta name="theme-color" content="#08080A" />
-<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/site.css?v=3" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>כניסה לחשבון | NovaxAI</title>
+<script>try{if(localStorage.getItem('novax.theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap">
+<link rel="stylesheet" href="/site.css">
+
+<script defer src="/main.js"></script>
+
 </head>
-<body>
-<div class="grain" aria-hidden="true"></div>
-
-<div class="auth-shell">
-  <aside class="auth-side">
-    <a class="brand" href="/">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></g></svg>
-      </span>
-      <span class="brand-name">Novax<span class="ai">AI</span></span>
-    </a>
-    <div>
-      <h2 id="sideTitle">חשבון אחד, כל השיחות שלך</h2>
-      <p id="sideText">החשבון שומר את המכסה היומית, את החבילה ואת הזהות שלך מול המנועים. השיחות עצמן נשארות בדפדפן שלך.</p>
-      <ul class="points">
-        <li>30 הודעות ביום בחינם, בלי כרטיס אשראי</li>
-        <li>בחירת מנוע ידנית מתוך השיחה</li>
-        <li>שדרוג ל-Plus או Pro כשצריך יותר</li>
-      </ul>
-    </div>
-    <p class="small muted">© 2027 NovaxAI</p>
-  </aside>
-
-  <main class="auth-main">
-    <div class="auth-card">
-      <h1 id="authTitle">התחברות</h1>
-      <p class="sub" id="authSub">נכנסים עם האימייל והסיסמה שבהם פתחת חשבון.</p>
-
-      <div class="switch-note hidden" id="planNote"></div>
-
-      <form id="authForm" data-mode="login" novalidate>
-        <div class="field hidden" id="nameField">
-          <label for="name">שם</label>
-          <input class="input" id="name" name="name" type="text" autocomplete="name" placeholder="איך לקרוא לך" />
-        </div>
-        <div class="field">
-          <label for="email">אימייל</label>
-          <input class="input" id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" dir="ltr" />
-        </div>
-        <div class="field">
-          <label for="password">סיסמה</label>
-          <input class="input" id="password" name="password" type="password" autocomplete="current-password" placeholder="לפחות 8 תווים" />
-        </div>
-        <div class="form-error" id="formError" role="alert"></div>
-        <button class="btn btn-solid btn-block" id="authSubmit" type="submit">התחברות</button>
-      </form>
-
-      <p class="auth-alt" id="authAlt">
-        אין לך חשבון? <a href="/signup">פתיחת חשבון חינם</a>
-      </p>
-      <p class="auth-fine">
-        אפשר גם <a href="/app" style="color:var(--fg)">להיכנס בלי חשבון</a> ולנסות עד 30 הודעות ביום.
-      </p>
-    </div>
-  </main>
-</div>
-
-<script>
-(function () {
-  var isSignup = window.location.pathname.indexOf('signup') !== -1;
-  var form = document.getElementById('authForm');
-  var mode = isSignup ? 'signup' : 'login';
-  form.setAttribute('data-mode', mode);
-  if (isSignup) {
-    document.title = 'NovaxAI — פתיחת חשבון';
-    document.getElementById('authTitle').textContent = 'פתיחת חשבון חינם';
-    document.getElementById('authSub').textContent = 'שם, אימייל וסיסמה. לוקח חצי דקה ולא מבקשים כרטיס אשראי.';
-    document.getElementById('authSubmit').textContent = 'פתיחת חשבון';
-    document.getElementById('nameField').classList.remove('hidden');
-    document.getElementById('authAlt').innerHTML = 'כבר יש חשבון? <a href="/login">התחברות</a>';
-    document.getElementById('password').setAttribute('autocomplete', 'new-password');
-    document.getElementById('sideTitle').textContent = 'מתחילים בחינם, בלי התחייבות';
-    document.getElementById('sideText').textContent = 'פותחים חשבון ומקבלים 30 הודעות ביום. משדרגים רק אם באמת צריך.';
-  }
-
-  // The auth page owns its submit: capture phase, so no other script can post
-  // this form to the wrong endpoint.
-  form.addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    ev.stopImmediatePropagation();
-    var box = document.getElementById('formError');
-    var btn = document.getElementById('authSubmit');
-    var payload = {
-      email: (document.getElementById('email') || {}).value || '',
-      password: (document.getElementById('password') || {}).value || ''
-    };
-    if (mode === 'signup') payload.name = (document.getElementById('name') || {}).value || '';
-    box.classList.remove('show');
-    if (!payload.email || !payload.password) {
-      box.textContent = 'צריך למלא אימייל וסיסמה.';
-      box.classList.add('show');
-      return;
-    }
-    var label = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = 'רק רגע...';
-    fetch('/api/auth/' + mode, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    }).then(function (r) {
-      return r.json().then(function (d) { return { ok: r.ok, data: d }; });
-    }).then(function (res) {
-      if (res.ok) {
-        var next = new URLSearchParams(window.location.search).get('next');
-        window.location.href = next || '/app';
-        return;
-      }
-      box.textContent = (res.data && res.data.message) || 'לא הצלחנו להשלים את הפעולה.';
-      box.classList.add('show');
-      btn.disabled = false;
-      btn.textContent = label;
-    }).catch(function () {
-      box.textContent = 'אין חיבור לשרת. נסו שוב.';
-      box.classList.add('show');
-      btn.disabled = false;
-      btn.textContent = label;
-    });
-  }, true);
-})();
-</script>
-<script src="/account.js?v=3"></script>
-
+<body id="auth">
+<header class="top"><div class="wrap row"><a class="brand" href="/" dir="ltr"><span>Novax<span>AI</span></span><b aria-hidden="true"><svg viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></svg></b></a><nav><a href="/">בית</a><a href="/#why">למה אנחנו</a><a href="/plans">חבילות</a><a href="/#faq">שאלות</a></nav><div class="actions row"><button class="icon theme" aria-label="החלפת ערכת צבעים"></button><a class="login" href="/login">התחברות</a><a class="btn primary" data-start href="/signup">התחל בחינם</a><button class="icon mobile" data-icon="menu" aria-label="פתיחת תפריט" aria-controls="navigation"></button></div></div></header>
+<dialog id="navigation"><button class="icon close" data-icon="close" aria-label="סגירה"></button><a href="/#why">למה אנחנו</a><a href="/plans">חבילות</a><a href="/login" class="login">התחברות</a><a href="/account">חשבון</a><button class="logout" hidden>התנתקות</button></dialog>
+<main class="centerbox"><article class="auth">
+<div class="segment"><button value="login">התחברות</button><button value="signup">הרשמה</button></div>
+<h1></h1><form>
+<label hidden>שם<input name="name" autocomplete="name" required></label>
+<label>דוא״ל<input name="email" type="email" autocomplete="email" dir="ltr" required></label>
+<label for="pass">סיסמה</label><div class="password"><input id="pass" name="password" type="password" required dir="ltr"><button class="icon" type="button" data-icon="eye" aria-label="הצגת סיסמה"></button></div>
+<p role="alert"></p><button class="btn primary" type="submit"></button>
+</form><small><a role="link" aria-disabled="true">שכחתי סיסמה</a> · שחזור סיסמה ייתמך בקרוב</small>
+<hr><button id="external" class="btn" disabled title="בקרוב">המשך עם Google</button></article></main>
+<footer class="nx-foot"><div class="nx-wrap"><div class="nx-top"><div class="nx-brand"><a class="brand" href="/" dir="ltr" aria-label="NovaxAI"><span>Novax<span>AI</span></span><b aria-hidden="true"><svg viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round"><path d="M27 93V29"/><path d="M93 93V29"/><path d="M27 30l66 63"/></svg></b></a><p class="nx-tag">בינה מלאכותית בעברית. בלי צנזורה.</p></div><nav class="nx-cols"><div><h4>מוצר</h4><a href="/app">השיחה</a><a href="/plans">חבילות</a></div><div><h4>חשבון</h4><a href="/login">התחברות</a><a href="/signup">פתיחת חשבון</a><a href="/account">הדף האישי</a></div></nav></div><div class="nx-line"></div><div class="nx-bottom"><span>© NovaxAI 2027</span></div></div><style>.nx-foot{background:#070707;color:#fafafa;border-top:1px solid #1c1c1c;margin-top:64px}.nx-wrap{max-width:1120px;margin:0 auto;padding:48px 24px 24px}.nx-top{display:flex;justify-content:space-between;gap:48px;flex-wrap:wrap}.nx-brand{display:flex;flex-direction:column;gap:12px}.nx-brand .brand{display:inline-flex;align-items:center;gap:8px;color:#fafafa;text-decoration:none;line-height:1}.nx-brand .brand span{font-family:"Space Grotesk",Assistant,sans-serif;font-weight:700;font-size:22px;letter-spacing:-.02em}.nx-brand .brand span span{font-weight:500;opacity:.55;font-size:22px}.nx-brand .brand b{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:0 0 auto;border-radius:7px;background:#fafafa;color:#0a0a0a}.nx-brand .brand b svg{width:22px;height:22px;display:block}.nx-tag{color:#8c8c94;font-size:14px;margin:0}.nx-cols{display:flex;gap:72px}.nx-cols h4{font-size:13px;color:#8c8c94;font-weight:600;margin:0 0 12px}.nx-cols a{display:block;color:#fafafa;text-decoration:none;font-size:14px;padding:6px 0;opacity:.85}.nx-cols a:hover{opacity:1}.nx-line{height:1px;background:#1c1c1c;margin:36px 0 16px}.nx-bottom{display:flex;justify-content:flex-start;color:#8c8c94;font-size:13px}@media(max-width:640px){.nx-top{flex-direction:column;gap:32px}.nx-cols{gap:40px}}</style></footer>
+<div id="toast" role="status" hidden></div>
 </body>
 </html>

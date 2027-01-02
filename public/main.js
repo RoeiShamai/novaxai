@@ -1,825 +1,402 @@
-(function () {
-  'use strict';
+// יכולת שלא פורטה מסומנת במקף. השיחות מופרדות לפי חשבון.
+'use strict';
+const $=(s,root=document)=>root.querySelector(s), $$=(s,root=document)=>Array.from(root.querySelectorAll(s));
+const page=document.body.id, root=document.documentElement;
+const paths={
+ menu:'M3 6h18M3 12h18M3 18h18',close:'M6 6l12 12M6 18L18 6',plus:'M12 4v16M4 12h16',
+ sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+ moon:'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z',arrow:'M21 12H3m7-7-7 7 7 7',
+ person:'M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21v-2a6 5 0 0 1 6-5h4a6 5 0 0 1 6 5v2M20 6v6m-3-3h6',
+ talk:'M21 14a4 4 0 0 1-4 4H9l-6 4V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4ZM7 9h10M7 13h6',
+ history:'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2',
+ lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+ eye:'M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ clip:'M20 11l-9 9a6 6 0 0 1-8-8l10-10a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9',
+ world:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+ mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4',
+ send:'M12 21V4M5 11l7-7 7 7'
+};
+function icon(key){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[key]+'"/></svg>'}
+$$('[data-icon]').forEach(e=>e.insertAdjacentHTML('afterbegin',icon(e.dataset.icon)));
+const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ltr=v=>'<bdi dir="ltr">'+esc(v)+'</bdi>';
+const num=v=>Number.isFinite(v)?new Intl.NumberFormat('he-IL').format(v):'—';
+const date=v=>v&&Number.isFinite(Date.parse(v))?new Intl.DateTimeFormat('he-IL',{dateStyle:'medium'}).format(new Date(v)):'—';
+const storage=v=>({postgres:'מסד נתונים',memory:'זיכרון זמני'})[v]||'—';
+function pref(k,v){try{if(v===undefined)return localStorage.getItem('novax.'+k);localStorage.setItem('novax.'+k,v)}catch{}}
+let timeout;
+function toast(message){const t=$('#toast');t.textContent=message;t.hidden=false;clearTimeout(timeout);timeout=setTimeout(()=>t.hidden=true,5000)}
+class ApiError extends Error{
+ constructor(status,data){super(data.message||'לא ניתן להשלים את הבקשה כרגע.');Object.assign(this,data,{status})}
+}
+async function api(url,body,consume,controller=new AbortController()){
+ const timer=setTimeout(()=>controller.abort(),30000);
+ try{
+  const response=await fetch(url,{credentials:'same-origin',signal:controller.signal,headers:{'Content-Type':'application/json',Accept:consume?'text/event-stream':'application/json'},method:body===undefined?'GET':'POST',body:body==null?undefined:JSON.stringify(body)});
+  if(response.ok&&consume)return await consume(response.body.getReader());
+  const data=response.status===204?{}:await response.json().catch(()=>{if(response.ok&&url!=='/api/auth/logout')throw new ApiError(response.status,{});return {}});
+  if(!response.ok){
+   if(response.status===401&&page!=='auth')location.replace(url==='/api/checkout'?'/login?next=/plans':'/login');
+   if(response.status===403&&page==='admin')location.replace('/admin-denied.html');
+   throw new ApiError(response.status,data)
+  }
+  if(url==='/api/me'&&!data.user&&['app','admin','account'].includes(page)){location.replace('/login');throw new ApiError(401,{})}
+  return data
+ }catch(e){if(e instanceof ApiError)throw e;throw new ApiError(0,{error:'network',message:controller.signal.aborted?'הבקשה נעצרה.':'החיבור נכשל. נסו שוב.'})}
+ finally{clearTimeout(timer)}
+}
+function retry(el,e,fn){el.innerHTML=esc(e.message)+' <button data-retry>ניסיון נוסף</button>';$('button',el).onclick=fn}
+function session(user){
+ $$('.login').forEach(el=>el.hidden=!!user);
+ $$('.logout').forEach(el=>el.hidden=!user);
+ $$('[data-start]').forEach(el=>{
+  if(user){el.href='/app';el.textContent='לשיחה'}
+  if(el.classList.contains('big')&&!$('svg',el))el.insertAdjacentHTML('beforeend',icon('arrow'))
+ })
+}
+session(null);
+$$('.logout').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/api/auth/logout',null);location.replace('/')}catch(e){toast(e.message);b.disabled=false}});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+$$('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+if($('.mobile'))$('.mobile').onclick=()=>$('#navigation').showModal();
+if($('#navigation'))$('#navigation').onclick=e=>{if(e.target.closest('a')||e.target===e.currentTarget)e.currentTarget.close()};
+function themeIcon(){if($('.theme'))$('.theme').innerHTML=icon(root.dataset.theme==='light'?'moon':'sun')}
+themeIcon();
+if($('.theme'))$('.theme').onclick=()=>{root.dataset.theme=root.dataset.theme==='light'?'dark':'light';pref('theme',root.dataset.theme);themeIcon();if(page==='index')sky()};
+function sky(){
+ const c=$('canvas'),ctx=c.getContext('2d'),d=Math.min(devicePixelRatio,2),w=c.width=c.offsetWidth*d,h=c.height=c.offsetHeight*d;
+ const light=root.dataset.theme==='light',tone=a=>'rgba('+(light?'0,0,0,':'255,255,255,')+a+')';
+ let seed=41;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+ for(let i=0;i<w*h/(470*d*d);i++){
+  const x=rand()*w,y=rand()*h,r=(.2+rand()**4*1.1)*d;
+  ctx.fillStyle=tone((.16+rand()*.7)*(Math.abs(x/w-.5)<.26?.26:1));
+  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  if(i%95===0){ctx.fillRect(x-4*d,y,8*d,d*.65);ctx.fillRect(x,y-4*d,d*.65,8*d)}
+ }
+ const radius=w*w/(8*h*.2)+h*.1,cy=h*.76+radius;
+ const g=ctx.createRadialGradient(w/2,cy,radius-h*.24,w/2,cy,radius+h*.42);
+ for(const [stop,a] of [[0,0],[.19,.01],[.30,.055],[.35,.17],[.361,.59],[.364,1],[.367,.69],[.38,.38],[.42,.17],[.54,.055],[.75,.012],[1,0]])g.addColorStop(stop,tone(a*(light?.45:1)));
+ ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ ctx.globalCompositeOperation='destination-out';
+ const fade=ctx.createLinearGradient(0,h*.66,0,h);fade.addColorStop(0,'transparent');fade.addColorStop(.34,'#0001');fade.addColorStop(1,'black');ctx.fillStyle=fade;ctx.fillRect(0,0,w,h);ctx.globalCompositeOperation='source-over'
+}
+if(page==='index'){sky();new ResizeObserver(sky).observe($('.hero'))}
+function onGoogleSignIn(){}
+if(page==='auth'){
+ const form=$('form'),submit=$('[type=submit]'),pass=$('#pass'),show=$('.password button'),error=$('[role=alert]');
+ let mode;
+ function change(){
+  mode=location.pathname==='/signup'?'signup':'login';
+  const signup=mode==='signup';
+  $$('button[value]').forEach(b=>b.setAttribute('aria-pressed',b.value===mode));
+  $('label').hidden=form.elements.name.disabled=!signup;
+  pass.autocomplete=signup?'new-password':'current-password';
+  pass.type='password';show.setAttribute('aria-label','הצגת סיסמה');
+  $('h1').textContent=signup?'יצירת חשבון':'ברוכים השבים';
+  submit.textContent=signup?'הרשמה':'התחברות';error.textContent=''
+ }
+ change();window.onpopstate=change;
+ $$('button[value]').forEach(b=>b.onclick=()=>{history.pushState(null,'','/'+b.value);change()});
+ show.onclick=()=>{pass.type=pass.type==='password'?'text':'password';show.setAttribute('aria-label',pass.type==='text'?'הסתרת סיסמה':'הצגת סיסמה')};
+ $('#external').onclick=onGoogleSignIn;
+ form.onsubmit=async e=>{
+  e.preventDefault();if(submit.disabled)return;
+  submit.disabled=true;submit.classList.add('busy');error.textContent='';
+  try{await api('/api/auth/'+mode,Object.fromEntries(new FormData(form)));location.replace(new URLSearchParams(location.search).get('next')==='/plans'?'/plans':'/app')}
+  catch(err){error.textContent=err.message}
+  finally{submit.disabled=false;submit.classList.remove('busy')}
+ };
+ api('/api/me').then(d=>session(d.user)).catch(e=>error.textContent=e.message)
+}
 
-  var STORE_KEY = 'novaxai.chats.v2';
-  var THEME_KEY = 'novaxai.theme';
-  var ENGINE_KEY = 'novaxai.engine';
-  var MAX_CHATS = 30;
-  var MAX_SEND = 20; // messages of history sent to the server
+function inline(text){
+ const pattern=/`([^`\n]+)`|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|_([^_\n]+)_|https?:\/\/[^\s]+|[\w.+-]+@[\w.-]+\.\w+|\d+(?:[.,:]\d+)*/g;
+ let pos=0,html='';
+ for(const m of text.matchAll(pattern)){
+  html+=esc(text.slice(pos,m.index));pos=m.index+m[0].length;
+  if(m[1])html+='<code dir="ltr">'+esc(m[1])+'</code>';
+  else if(m[2])html+='<a href="'+esc(m[3])+'" rel="noopener noreferrer" target="_blank"><bdi>'+esc(m[2])+'</bdi></a>';
+  else if(m[4])html+='<strong>'+esc(m[4])+'</strong>';
+  else if(m[5]||m[6])html+='<em>'+esc(m[5]||m[6])+'</em>';
+  else html+=ltr(m[0])
+ }
+ return html+esc(text.slice(pos))
+}
+function markdown(text){
+ const lines=text.replace(/\r\n?/g,'\n').split('\n'),fence=/^\s*(`{3,}|~{3,})(.*)$/;
+ const list=/^\s*([-+*]|\d+[.)])\s+(.*)/,heading=/^#{1,6}\s+(.+)/;
+ const split=s=>s.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+ const tab=i=>lines[i]?.includes('|')&&lines[i+1]?.includes('|')&&split(lines[i+1]).every(s=>/^:?-{2,}:?$/.test(s));
+ let html='',i=0;
+ while(i<lines.length){
+  const s=lines[i];if(!s.trim()){i++;continue}
+  if(fence.test(s)){
+   const codes=[],langs=[];
+   while(i<lines.length&&fence.test(lines[i])){
+    const [,mark,lang]=lines[i++].match(fence),body=[];
+    if(lang.trim())langs.push(lang.trim());
+    const end=new RegExp('^\\s*'+mark[0]+'{'+mark.length+',}\\s*$');
+    while(i<lines.length&&!end.test(lines[i]))body.push(lines[i++]);
+    codes.push(body.join('\n'));i++;
+    while(i<lines.length&&!lines[i].trim())i++
+   }
+   html+='<div class="panel" dir="ltr"><div class="row"><span>'+esc([...new Set(langs)].join(' / ')||'קוד')+'</span><button>העתקה</button></div><pre dir="ltr">'+esc(codes.join('\n\n')).replace(/^\n/,'\n\n')+'</pre></div>'
+  }else if(heading.test(s)){const tag=s.startsWith('# ')?'h2':'h3';html+='<'+tag+'>'+inline(s.match(heading)[1])+'</'+tag+'>';i++}
+  else if(list.test(s)){
+   const tag=/^\s*\d/.test(s)?'ol':'ul';html+='<'+tag+'>';
+   while(i<lines.length&&list.test(lines[i])&&(/^\s*\d/.test(lines[i])===(tag==='ol')))html+='<li>'+inline(lines[i++].match(list)[2])+'</li>';
+   html+='</'+tag+'>'
+  }else if(tab(i)){
+   html+='<table><thead><tr>'+split(s).map(c=>'<th>'+inline(c)+'</th>').join('')+'</tr></thead><tbody>';i+=2;
+   while(i<lines.length&&lines[i].includes('|')&&!fence.test(lines[i]))html+='<tr>'+split(lines[i++]).map(c=>'<td>'+inline(c)+'</td>').join('')+'</tr>';
+   html+='</tbody></table>'
+  }else if(/^>/.test(s)){html+='<blockquote>'+inline(s.replace(/^> ?/,''))+'</blockquote>';i++}
+  else{
+   const paragraph=[lines[i++]];
+   while(i<lines.length&&lines[i].trim()&&!fence.test(lines[i])&&!list.test(lines[i])&&!heading.test(lines[i])&&!/^>/.test(lines[i])&&!tab(i))paragraph.push(lines[i++]);
+   html+='<p>'+inline(paragraph.join('\n'))+'</p>'
+  }
+ }
+ return html
+}
+async function stream(reader,append){
+ const decoder=new TextDecoder();let rest='';
+ while(true){
+  const {value,done}=await reader.read();
+  rest+=decoder.decode(value,{stream:!done});
+  const parts=rest.split(/\r?\n/);rest=done?'':parts.pop();
+  for(const line of parts){
+   if(!line.startsWith('data:'))continue;
+   const data=line.slice(5).trim();
+   if(data==='[DONE]'){reader.cancel().catch(()=>{});return}
+   if(data){const item=JSON.parse(data);if(typeof item.t==='string')append(item.t)}
+  }
+  if(done)throw new Error()
+ }
+}
+async function readPdf(bytes){
+ const raw=Array.from(bytes,b=>String.fromCharCode(b)).join('');
+ const result=[];
+ if(!raw.startsWith('%PDF-')||raw.includes('/Encrypt'))return '';
+ for(const m of raw.matchAll(/<<(.*?)>>\s*stream\r?\n([\s\S]*?)\r?\nendstream/g)){
+  let body=m[2];
+  if(m[1].includes('FlateDecode')){
+   try{
+    const data=Uint8Array.from(body,c=>c.charCodeAt(0));
+    const unpacked=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+    body='';
+    while(true){const {value,done}=await unpacked.read();if(done)break;if(body.length+value.length>3000000){await unpacked.cancel();return ''}body+=Array.from(value,b=>String.fromCharCode(b)).join('')}
+   }catch{continue}
+  }
+  for(const block of body.matchAll(/\bBT\b([\s\S]*?)\bET\b/g)){
+   const chunks=[];
+   for(const token of block[1].matchAll(/\(((?:\\.|[^\\()])*)\)|<([0-9a-fA-F]+)>/g)){
+    const str=token[1]!==undefined?token[1].replace(/\\([0-7]{1,3}|.)/g,(_,c)=>/^\d/.test(c)?String.fromCharCode(parseInt(c,8)):c):token[2].replace(/../g,h=>String.fromCharCode(parseInt(h,16)));
+    if(str.startsWith('\xfe\xff'))chunks.push(new TextDecoder('utf-16be').decode(Uint8Array.from(str,c=>c.charCodeAt(0))));
+    else if(/^[\x20-\x7e\s]+$/.test(str))chunks.push(str)
+   }
+   if(chunks.length)result.push(chunks.join(''))
+  }
+ }
+ return result.join('\n').trim()
+}
+async function attachment(file){
+ if(file.size>1048576)throw Error('גודל הקובץ המרבי הוא מגה־בייט אחד.');
+ if(!/\.(txt|md|csv|json|html|js|py|pdf)$/i.test(file.name))throw Error('אפשר לצרף רק קובצי טקסט או מסמך עם טקסט קריא.');
+ const bytes=await new Promise((resolve,reject)=>{
+  const r=new FileReader();r.onload=()=>resolve(new Uint8Array(r.result));r.onerror=()=>reject(Error('קריאת הקובץ נכשלה.'));r.readAsArrayBuffer(file)
+ });
+ let text;
+ try{text=/\.pdf$/i.test(file.name)?await readPdf(bytes):new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{}
+ if(!text?.trim()||/[\x00-\x08\x0e-\x1f]/.test(text))throw Error('לא נמצא טקסט קריא. אפשר להדביק את הטקסט ישירות בשיחה.');
+ const mark='`'.repeat((text.match(/`+/g)||[]).reduce((n,s)=>Math.max(n,s.length+1),3));
+ return {name:file.name,prefix:mark+file.name.replace(/[`\r\n]/g,' ')+'\n'+text+'\n'+mark+'\n\n'}
+}
+async function archive(email){
+ const key=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(email)))).join('.');
+ return new Promise((resolve,reject)=>{
+  const timer=setTimeout(reject,4000);
+  const req=indexedDB.open('novax.chats',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('threads');
+  req.onerror=req.onblocked=reject;
+  req.onsuccess=()=>{
+   const db=req.result,store=()=>db.transaction('threads','readwrite').objectStore('threads');
+   const read=store().get(key);
+   read.onerror=reject;
+   read.onsuccess=()=>{clearTimeout(timer);resolve({items:read.result||[],save:items=>{try{store().put(items,key).onerror=()=>toast('שמירת השיחות נכשלה.')}catch{toast('שמירת השיחות נכשלה.')}}})}
+  }
+ })
+}
 
-  var el = {
-    thread: document.getElementById('thread'),
-    messages: document.getElementById('messages'),
-    empty: document.getElementById('empty'),
-    form: document.getElementById('composer'),
-    input: document.getElementById('input'),
-    sendBtn: document.getElementById('sendBtn'),
-    stopBtn: document.getElementById('stopBtn'),
-    quota: document.getElementById('quotaPill'),
-    topbar: document.getElementById('topbar'),
-    drawer: document.getElementById('drawer'),
-    scrim: document.getElementById('scrim'),
-    chatList: document.getElementById('chatList'),
-    menuBtn: document.getElementById('menuBtn'),
-    newChatBtn: document.getElementById('newChatBtn'),
-    closeDrawer: document.getElementById('closeDrawer'),
-    enginePill: document.getElementById('enginePill'),
-    enginePillName: document.getElementById('enginePillName'),
-    engineMenu: document.getElementById('engineMenu'),
-    attachBtn: document.getElementById('attachBtn'),
-    attachRow: document.getElementById('attachRow'),
-    fileInput: document.getElementById('fileInput'),
-    composerNote: document.getElementById('composerNote'),
-    micBtn: document.getElementById('micBtn')
-  };
 
-  var store = { chats: [], activeId: null };
-  var busy = false;
-  var controller = null;
-  var stick = true;
+if(page==='app'){
+ const desktop=matchMedia('(min-width:1024px)'),drawer=$('#drawer'),thread=$('#thread'),scroll=$('#scroll'),input=$('textarea'),notice=$('#notice'),options=$('#options'),file=$('[type=file]'),engine=$('#engine'),avatar=$('#avatar'),menu=$('#userMenu'),stop=$('#stop');
+ let store={items:[],save(){}},active=null,selected='',available=[],running=null,stopped=false,attached=null,reading=false,usage={},ready=false,follow=true,quota='',canUpgrade=true;
+ function popup(btn,box,open){box.hidden=!open;btn.setAttribute('aria-expanded',open)}
+ function dismiss(){popup(engine,options,false);popup(avatar,menu,false)}
+ function openDrawer(open){
+  dismiss();document.body.classList.toggle('open',open);
+  $('#drawerBtn').setAttribute('aria-expanded',open);
+  const overlay=open&&!desktop.matches;
+  $('#shade').hidden=!overlay;
+  $('main').inert=$('header').inert=overlay;
+  if(overlay)$('#closeDrawer').focus();
+  else if(!open&&drawer.contains(document.activeElement))$('#drawerBtn').focus()
+ }
+ openDrawer(desktop.matches);desktop.onchange=()=>openDrawer(desktop.matches);
+ $('#drawerBtn').onclick=()=>openDrawer(!document.body.classList.contains('open'));
+ $('#shade').onclick=$('#closeDrawer').onclick=()=>openDrawer(false);
+ avatar.onclick=()=>popup(avatar,menu,menu.hidden);
+ engine.onclick=()=>popup(engine,options,options.hidden);
+ document.addEventListener('click',e=>{
+  if(!e.target.closest('#avatar,#userMenu'))popup(avatar,menu,false);
+  if(!e.target.closest('#engine,#options'))popup(engine,options,false)
+ });
+ function controls(){
+  $('fieldset').disabled=!ready||!!running||usage.remaining===0;
+  $('#send').disabled=reading||(!attached&&!input.value.trim());
+  stop.hidden=!running;
+  if(usage.remaining===0)notice.innerHTML=esc(quota||'מכסת ההודעות להיום הסתיימה.')+(canUpgrade?' <a href="/plans">שדרג</a>':'')
+ }
+ function resize(){input.style.height='auto';input.style.height=input.scrollHeight+2+'px';controls()}
+ input.oninput=resize;
+ function meters(){
+  $('#today').innerHTML=ltr(num(usage.used))+' מתוך '+ltr(num(usage.limit))+' הודעות היום';
+  $('#meter').innerHTML=usage.mode==='credits'?('נשארו '+ltr(num(usage.percent))+'% מהיתרה היומית'):($('#today').innerHTML+' · נשארו '+ltr(num(usage.remaining)));controls()
+ }
+ async function status(){
+  try{usage=await api('/api/status');quota=usage.message||'';canUpgrade=true;meters()}
+  catch(e){retry($('#meter'),e,status)}
+ }
+ async function engines(){
+  options.textContent='בטעינה…';
+  try{
+   available=(await api('/api/engines')).engines||[];
+   selected=available.find(e=>e.available&&e.id===pref('engine'))?.id||'';
+   choices()
+  }catch(e){retry(options,e,engines)}
+ }
+ function choices(){
+  engine.textContent=available.find(e=>e.id===selected)?.name||'אוטומטי';
+  options.innerHTML=[{id:'',available:true,name:'אוטומטי'},...available].map(e=>{
+   const reset=e.resetAt&&Number.isFinite(Date.parse(e.resetAt))?new Intl.DateTimeFormat('he-IL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(e.resetAt)):'—';
+   return '<button value="'+esc(e.id)+'" '+(e.available?'':'disabled')+' aria-pressed="'+(selected===e.id)+'">'+(selected===e.id?'✓ ':'')+esc(e.name)+'<small>'+esc(e.desc||'')+'</small>'+(!e.available?'<small>לא זמין · חזרה '+esc(reset)+'</small>':'')+'</button>'
+  }).join('')+(available.length?'':'<small>אין מנועים לבחירה ידנית.</small>')
+ }
+ options.onclick=e=>{const b=e.target.closest('button[value]');if(!b||b.disabled)return;selected=b.value;pref('engine',selected);choices();dismiss();input.focus()};
+ function attach(value){
+  attached=value;const chip=$('#attachment');chip.hidden=!value;chip.replaceChildren();
+  if(value){chip.innerHTML=ltr(value.name)+'<button aria-label="הסרת קובץ">'+icon('close')+'</button>';$('button',chip).onclick=()=>attach(null)}
+  controls()
+ }
+ $('#attach').onclick=()=>file.click();
+ file.onchange=async()=>{
+  if(!file.files.length)return;
+  reading=true;controls();notice.textContent='הקובץ בטעינה…';
+  try{attach(await attachment(file.files[0]));notice.textContent=''}
+  catch(e){notice.textContent=e.message}
+  finally{reading=false;file.value='';controls()}
+ };
+ function historyList(){
+  $('#history').innerHTML=store.items.map((item,i)=>'<div class="row '+(item===active?'active':'')+'"><button value="'+i+'">'+esc(item.title)+'</button><button class="icon" value="'+i+'" aria-label="מחיקת שיחה">'+icon('close')+'</button></div>').join('')||'<small>אין שיחות קודמות.</small>'
+ }
+ function add(turn){
+  const el=document.createElement('div');
+  if(turn.role==='user'){
+   el.className='question';
+   const label=turn.attachment;
+   if(label){el.innerHTML='<span class="chip">'+ltr(label)+'</span><br>';el.append(turn.prompt||'')}
+   else el.textContent=turn.content
+  }
+  else{el.className='answer';el.setAttribute('aria-live','polite');el.innerHTML=markdown(turn.content)}
+  thread.append(el);return el
+ }
+ function bottom(){if(follow)scroll.scrollTop=scroll.scrollHeight}
+ scroll.addEventListener('scroll',()=>follow=scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<36);
+ function empty(){ $('#empty').hidden=$('#hint').hidden=!!thread.childElementCount }
+ function choose(item){
+  if(running||reading){toast('צריך להמתין לסיום או לעצור את התשובה.');return}
+  active=item;pref('last',item?.id||'');thread.replaceChildren();item?.messages.forEach(add);
+  notice.textContent='';input.value='';attach(null);resize();empty();historyList();follow=true;
+  if(!desktop.matches)openDrawer(false);bottom();if(desktop.matches)input.focus()
+ }
+ $('#fresh').onclick=()=>choose(null);
+ $('#history').onclick=e=>{
+  const b=e.target.closest('button');if(!b||running||reading)return;
+  const item=store.items[Number(b.value)];
+  if(!b.classList.contains('icon'))return choose(item);
+  if(confirm('למחוק את השיחה?')){
+   store.items=store.items.filter(t=>t!==item);store.save(store.items);
+   if(active===item)choose(null);else historyList()
+  }
+ };
+ $$('#ideas button').forEach(b=>b.onclick=()=>{input.value=b.textContent+' ';resize();input.focus()});
+ thread.onclick=async e=>{
+  const btn=e.target.closest('.panel button');if(!btn)return;
+  try{await navigator.clipboard.writeText($('pre',btn.closest('.panel')).textContent);btn.textContent='הועתק';setTimeout(()=>btn.textContent='העתקה',2000)}
+  catch{toast('לא ניתן להעתיק כרגע.')}
+ };
+ function save(user,answer,title){
+  if(!active)active={id:Date.now().toString(36),title:title.slice(0,64),messages:[]};
+  active.messages.push(user,answer);
+  store.items=[active,...store.items.filter(t=>t!==active)];
+  store.save(store.items);pref('last',active.id);historyList()
+ }
+ async function send(){
+  if(!ready||running||reading||usage.remaining===0||(!input.value.trim()&&!attached))return;
+  const original=input.value,content=(attached?.prefix||'')+original;
+  if(content.length>24000){notice.textContent='ההודעה והקובץ יחד חורגים ממגבלת התווים. קצרו את הטקסט ונסו שוב.';return}
+  const user={role:'user',content},answer={role:'assistant',content:''};
+  if(attached)Object.assign(user,{attachment:attached.name,prompt:original});
+  const body={messages:[...(active?.messages||[]),user].slice(-20).map(({role,content})=>({role,content:content.slice(0,24000)}))};
+  if(selected)body.engine=selected;
+  running=new AbortController();stopped=false;dismiss();notice.textContent='';input.value='';resize();
+  const question=add(user),reply=add(answer);
+  reply.classList.add('streaming');empty();follow=true;bottom();
+  let frame=0,complete=false;
+  function update(){frame=0;reply.innerHTML=markdown(answer.content);bottom()}
+  try{
+   await api('/api/chat',body,reader=>stream(reader,t=>{answer.content+=t;if(!frame)frame=requestAnimationFrame(update)}),running);
+   if(!answer.content.trim())throw new ApiError(0,{message:'לא התקבלה תשובה. נסו שוב.'});
+   complete=true
+  }catch(e){
+   if(!stopped){
+    notice.textContent=e.message;
+    if(e.remaining===0){quota=e.message;canUpgrade=e.upgrade===true;usage.remaining=0;meters()}
+    else if(e.upgrade)notice.insertAdjacentHTML('beforeend',' <a href="/plans">שדרג</a>')
+   }
+  }finally{
+   cancelAnimationFrame(frame);reply.classList.remove('streaming');
+   if(complete||(stopped&&answer.content)){
+    update();save(user,answer,original.trim()||attached?.name||content);attach(null)
+   }else{
+    input.value=original;
+    if(!answer.content){reply.remove();question.remove()}else update()
+   }
+   running=null;resize();empty();bottom();
+   if(complete||stopped){$('fieldset').disabled=true;ready=false;await status();ready=true;controls();engines()}
+   if(desktop.matches&&!running)input.focus()
+  }
+ }
+ $('#send').onclick=send;stop.onclick=()=>{stopped=true;running?.abort()};
+ input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){dismiss();openDrawer(false)}
+  if(!(e.ctrlKey||e.metaKey))return;
+  if(e.code==='KeyK'){e.preventDefault();if(!desktop.matches)openDrawer(false);input.focus()}
+  if(e.code==='KeyO'&&e.shiftKey){e.preventDefault();choose(null)}
+ });
+ async function init(){
+  try{
+   const me=await api('/api/me'),u=me.user;session(u);
+   avatar.textContent=u.name?.[0]||'—';avatar.disabled=false;
+   $('#who').innerHTML='<strong>'+esc(u.name)+'</strong><small>'+ltr(u.email)+'</small><span class="chip">'+esc(u.planName)+'</span>';
+   usage=me.usage||{};meters();
+   const loading=Promise.all([status(),engines()]);
+   try{store=await archive(u.email)}catch{toast('שמירת שיחות לא זמינה כרגע.')}
+   await loading;ready=true;choose(store.items.find(t=>t.id===pref('last'))||null)
+  }catch(e){retry(notice,e,init);$('#who').textContent=$('#history').textContent=$('#meter').textContent='—'}
+ }
+ init()
+}
 
-  /* ---------- storage ---------- */
-  function uid() {
-    return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  }
-  function cleanMessages(list) {
-    if (!Array.isArray(list)) return [];
-    return list.filter(function (m) {
-      return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string';
-    }).map(function (m) {
-      var out = { role: m.role, content: m.content };
-      if (typeof m.display === 'string') out.display = m.display;
-      return out;
-    });
-  }
-  function loadStore() {
-    var raw = null;
-    try { raw = localStorage.getItem(STORE_KEY); } catch (e) {}
-    if (raw) {
-      try {
-        var parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.chats)) {
-          store.chats = parsed.chats.filter(function (c) {
-            return c && typeof c.id === 'string';
-          }).map(function (c) {
-            return {
-              id: c.id,
-              title: typeof c.title === 'string' ? c.title : '',
-              at: typeof c.at === 'number' ? c.at : Date.now(),
-              messages: cleanMessages(c.messages)
-            };
-          });
-          store.activeId = parsed.activeId || null;
-        }
-      } catch (e) {}
-    }
-    if (!store.chats.length) store.chats.push({ id: uid(), title: '', at: Date.now(), messages: [] });
-    if (!activeChat()) store.activeId = store.chats[0].id;
-    save();
-  }
-  function save() {
-    try {
-      store.chats = store.chats.slice(0, MAX_CHATS);
-      localStorage.setItem(STORE_KEY, JSON.stringify(store));
-    } catch (e) {}
-  }
-  function activeChat() {
-    for (var i = 0; i < store.chats.length; i++) {
-      if (store.chats[i].id === store.activeId) return store.chats[i];
-    }
-    return null;
-  }
-
-  /* ---------- theme ---------- */
-  var savedTheme = null;
-  try { savedTheme = localStorage.getItem(THEME_KEY); } catch (e) {}
-  if (savedTheme === 'light' || savedTheme === 'dark') {
-    document.documentElement.setAttribute('data-theme', savedTheme);
-  }
-  function syncThemeColor() {
-    var light = document.documentElement.getAttribute('data-theme') === 'light';
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', light ? '#F7F7F4' : '#08080A');
-  }
-  syncThemeColor();
-  function toggleTheme() {
-    var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme', next);
-    try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
-    syncThemeColor();
-  }
-  var themeBtns = document.querySelectorAll('.js-theme');
-  for (var ti = 0; ti < themeBtns.length; ti++) themeBtns[ti].addEventListener('click', toggleTheme);
-
-  /* ---------- markdown ---------- */
-  function esc(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  }
-  function inlineMd(s) {
-    var t = esc(s);
-    t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
-    t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    t = t.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
-    t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-    return t;
-  }
-  function renderText(chunk) {
-    var lines = chunk.split('\n');
-    var html = '';
-    var buf = [];
-    var list = null;
-    function flushPara() {
-      if (buf.length) {
-        html += '<p>' + inlineMd(buf.join('\n')).replace(/\n/g, '<br/>') + '</p>';
-        buf = [];
-      }
-    }
-    function flushList() {
-      if (list) { html += '</' + list + '>'; list = null; }
-    }
-    for (var i = 0; i < lines.length; i++) {
-      var t = lines[i].trim();
-      if (!t) { flushPara(); flushList(); continue; }
-      var h = t.match(/^(#{1,4})\s+(.*)$/);
-      var ol = t.match(/^(\d+)[.)]\s+(.*)$/);
-      var ul = t.match(/^[-*•]\s+(.*)$/);
-      if (h) { flushPara(); flushList(); html += '<h3>' + inlineMd(h[2]) + '</h3>'; continue; }
-      if (ol) {
-        flushPara();
-        if (list !== 'ol') { flushList(); html += '<ol>'; list = 'ol'; }
-        html += '<li>' + inlineMd(ol[2]) + '</li>';
-        continue;
-      }
-      if (ul) {
-        flushPara();
-        if (list !== 'ul') { flushList(); html += '<ul>'; list = 'ul'; }
-        html += '<li>' + inlineMd(ul[1]) + '</li>';
-        continue;
-      }
-      flushList();
-      buf.push(t);
-    }
-    flushPara(); flushList();
-    return html;
-  }
-  function renderMarkdown(src) {
-    var text = String(src == null ? '' : src);
-    var lines = text.split('\n');
-    var out = '';
-    var buf = [];
-    var code = null;
-    var blocks = [];
-
-    function flushText() {
-      if (buf.length) { out += renderText(buf.join('\n')); buf = []; }
-    }
-    function flushCode() {
-      if (code) { blocks.push(code); code = null; }
-    }
-    function emitCode() {
-      if (!blocks.length) return;
-      var langs = [];
-      var body = [];
-      for (var b = 0; b < blocks.length; b++) {
-        if (blocks[b].lang && langs.indexOf(blocks[b].lang) === -1) langs.push(blocks[b].lang);
-        body.push(blocks[b].lines.join('\n').replace(/\s+$/, ''));
-      }
-      var label = langs.length === 1 ? langs[0] : (langs.length ? langs.join(' · ') : '');
-      out += '<div class="code-block">' +
-        '<div class="code-head"><span class="code-lang">' + esc(label || 'קוד') + '</span>' +
-        '<button type="button" class="code-copy">העתקה</button></div>' +
-        '<pre dir="ltr"><code dir="ltr">' + esc(body.join('\n\n')) + '</code></pre></div>';
-      blocks = [];
-    }
-
-    for (var i = 0; i < lines.length; i++) {
-      var ln = lines[i];
-      var m = /^\s*```(.*)$/.exec(ln);
-      if (m) {
-        if (code) {
-          flushCode();
-        } else {
-          flushText();
-          var l = m[1].trim();
-          code = { lang: /^[a-zA-Z0-9+#._-]{1,15}$/.test(l) ? l : '', lines: [] };
-        }
-        continue;
-      }
-      if (code) {
-        code.lines.push(ln);
-      } else {
-        if (blocks.length) emitCode();
-        buf.push(ln);
-      }
-    }
-    if (code) flushCode();
-    if (blocks.length) emitCode();
-    flushText();
-    return out || '<p></p>';
-  }
-
-  /* ---------- rendering ---------- */
-  function nearBottom() {
-    var t = el.thread;
-    return t.scrollHeight - t.scrollTop - t.clientHeight < 90;
-  }
-  function scrollDown(force) {
-    if (!force && !stick) return;
-    el.thread.scrollTop = el.thread.scrollHeight;
-  }
-  function showEmpty(on) {
-    if (el.empty) el.empty.style.display = on ? '' : 'none';
-  }
-  function makeMessage(role, text) {
-    var wrap = document.createElement('div');
-    wrap.className = 'msg ' + role;
-    var bubble = document.createElement('div');
-    bubble.className = 'bubble';
-    if (role === 'assistant') bubble.innerHTML = renderMarkdown(text || '');
-    else bubble.textContent = text || '';
-    wrap.appendChild(bubble);
-    el.messages.appendChild(wrap);
-    return { wrap: wrap, bubble: bubble };
-  }
-  function addCopyButton(wrap, getText) {
-    var tools = document.createElement('div');
-    tools.className = 'msg-tools';
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'copy-btn';
-    btn.textContent = 'העתקה';
-    btn.addEventListener('click', function () {
-      var text = getText();
-      if (!navigator.clipboard) return;
-      navigator.clipboard.writeText(text).then(function () {
-        btn.textContent = 'הועתק';
-        setTimeout(function () { btn.textContent = 'העתקה'; }, 1600);
-      });
-    });
-    tools.appendChild(btn);
-    wrap.appendChild(tools);
-  }
-  function copyText(text, btn) {
-    function done() {
-      if (!btn) return;
-      var old = btn.textContent;
-      btn.textContent = 'הועתק';
-      setTimeout(function () { btn.textContent = old; }, 1500);
-    }
-    function fallback() {
-      try {
-        var ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.top = '-1000px';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        done();
-      } catch (e) {}
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done).catch(fallback);
-    } else {
-      fallback();
-    }
-  }
-  el.messages.addEventListener('click', function (ev) {
-    var target = ev.target;
-    var btn = target && target.closest ? target.closest('.code-copy') : null;
-    if (!btn) return;
-    var block = btn.closest('.code-block');
-    var code = block ? block.querySelector('code') : null;
-    if (!code) return;
-    ev.preventDefault();
-    copyText(code.textContent, btn);
-  });
-
-  function renderThread() {
-    var chat = activeChat();
-    el.messages.innerHTML = '';
-    if (!chat || !chat.messages.length) {
-      showEmpty(true);
-      scrollDown(true);
-      return;
-    }
-    showEmpty(false);
-    chat.messages.forEach(function (m) {
-      var node = makeMessage(m.role, m.role === 'user' ? (m.display || m.content) : m.content);
-      if (m.role === 'assistant') {
-        addCopyButton(node.wrap, function () { return m.content; });
-      }
-    });
-    stick = true;
-    scrollDown(true);
-  }
-  function renderList() {
-    el.chatList.innerHTML = '';
-    var chats = store.chats.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
-    var shown = 0;
-    chats.forEach(function (c) {
-      if (!c.messages.length) return;
-      shown++;
-      var row = document.createElement('div');
-      row.className = 'chat-row' + (c.id === store.activeId ? ' active' : '');
-      var open = document.createElement('button');
-      open.type = 'button';
-      open.className = 'chat-open';
-      open.textContent = c.title || 'שיחה';
-      open.addEventListener('click', function () { openChat(c.id); });
-      var del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'chat-del';
-      del.setAttribute('aria-label', 'מחיקת שיחה');
-      del.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>';
-      del.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        deleteChat(c.id);
-      });
-      row.appendChild(open);
-      row.appendChild(del);
-      el.chatList.appendChild(row);
-    });
-    if (!shown) {
-      var note = document.createElement('div');
-      note.className = 'empty-note';
-      note.textContent = 'אין עדיין שיחות שמורות.';
-      el.chatList.appendChild(note);
-    }
-  }
-  function titleFrom(text) {
-    var t = String(text).replace(/\s+/g, ' ').trim();
-    return t.length > 42 ? t.slice(0, 42) + '…' : t;
-  }
-
-  /* ---------- chats ---------- */
-  function openChat(id) {
-    if (busy) return;
-    store.activeId = id;
-    save();
-    renderThread();
-    renderList();
-    closeDrawer();
-  }
-  function newChat() {
-    if (busy) return;
-    var chat = activeChat();
-    if (chat && !chat.messages.length) {
-      closeDrawer();
-      el.input.focus();
-      return;
-    }
-    var fresh = { id: uid(), title: '', at: Date.now(), messages: [] };
-    store.chats.unshift(fresh);
-    store.activeId = fresh.id;
-    save();
-    renderThread();
-    renderList();
-    closeDrawer();
-    el.input.focus();
-  }
-  function deleteChat(id) {
-    if (busy) return;
-    store.chats = store.chats.filter(function (c) { return c.id !== id; });
-    if (!store.chats.length) store.chats.push({ id: uid(), title: '', at: Date.now(), messages: [] });
-    if (store.activeId === id) store.activeId = store.chats[0].id;
-    save();
-    renderThread();
-    renderList();
-  }
-
-  /* ---------- drawer ---------- */
-  function openDrawer() {
-    renderList();
-    el.scrim.hidden = false;
-    requestAnimationFrame(function () {
-      el.scrim.classList.add('open');
-      el.drawer.classList.add('open');
-    });
-    el.drawer.setAttribute('aria-hidden', 'false');
-    el.menuBtn.setAttribute('aria-expanded', 'true');
-  }
-  function closeDrawer() {
-    el.drawer.classList.remove('open');
-    el.scrim.classList.remove('open');
-    el.drawer.setAttribute('aria-hidden', 'true');
-    el.menuBtn.setAttribute('aria-expanded', 'false');
-    setTimeout(function () {
-      if (!el.drawer.classList.contains('open')) el.scrim.hidden = true;
-    }, 260);
-  }
-  el.menuBtn.addEventListener('click', openDrawer);
-  el.closeDrawer.addEventListener('click', closeDrawer);
-  el.scrim.addEventListener('click', closeDrawer);
-  el.newChatBtn.addEventListener('click', newChat);
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && el.drawer.classList.contains('open')) closeDrawer();
-  });
-
-  /* ---------- quota ---------- */
-  function refreshQuota() {
-    fetch('/api/status', { cache: 'no-store' })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (typeof d.remaining === 'number') {
-          el.quota.textContent = d.remaining > 0
-            ? 'נותרו ' + d.remaining + ' הודעות היום'
-            : 'נגמרו ההודעות להיום';
-        }
-      })
-      .catch(function () {});
-  }
-
-  /* ---------- engines ---------- */
-  var ENGINES = [];
-  var picked = null;
-  try { picked = localStorage.getItem(ENGINE_KEY); } catch (e) {}
-
-  function engineLabel(id) {
-    if (!id) return 'אוטומטי';
-    for (var i = 0; i < ENGINES.length; i++) if (ENGINES[i].id === id) return ENGINES[i].name;
-    return 'אוטומטי';
-  }
-  function fmtReset(iso) {
-    if (!iso) return '';
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    var hh = String(d.getHours()); if (hh.length < 2) hh = '0' + hh;
-    var mm = String(d.getMinutes()); if (mm.length < 2) mm = '0' + mm;
-    return 'חוזר ב־' + hh + ':' + mm;
-  }
-  function renderEngines() {
-    el.engineMenu.innerHTML = '';
-    var opts = [{ id: '', name: 'אוטומטי', desc: 'בחירה לפי סוג השאלה', available: true }].concat(ENGINES);
-    opts.forEach(function (e) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.setAttribute('role', 'option');
-      b.className = 'engine-item' + ((picked || '') === (e.id || '') ? ' selected' : '');
-      if (e.available === false) { b.disabled = true; b.setAttribute('aria-disabled', 'true'); }
-      var n = document.createElement('span'); n.className = 'n';
-      var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = e.name; n.appendChild(nm);
-      if (e.tag) { var tg = document.createElement('em'); tg.textContent = e.tag; n.appendChild(tg); }
-      b.appendChild(n);
-      if (e.desc) { var d = document.createElement('span'); d.className = 'd'; d.textContent = e.desc; b.appendChild(d); }
-      if (e.available === false) {
-        var r = document.createElement('span'); r.className = 'r';
-        r.textContent = (fmtReset(e.resetAt) || 'לא זמין כרגע');
-        b.appendChild(r);
-      }
-      b.addEventListener('click', function () { pickEngine(e.id || ''); });
-      el.engineMenu.appendChild(b);
-    });
-    el.enginePillName.textContent = engineLabel(picked);
-  }
-  function pickEngine(id) {
-    picked = id || null;
-    try {
-      if (picked) localStorage.setItem(ENGINE_KEY, picked);
-      else localStorage.removeItem(ENGINE_KEY);
-    } catch (e) {}
-    closeEngineMenu();
-    renderEngines();
-    el.input.focus();
-  }
-  function openEngineMenu() {
-    renderEngines();
-    el.engineMenu.hidden = false;
-    el.enginePill.classList.add('open');
-    el.enginePill.setAttribute('aria-expanded', 'true');
-  }
-  function closeEngineMenu() {
-    el.engineMenu.hidden = true;
-    el.enginePill.classList.remove('open');
-    el.enginePill.setAttribute('aria-expanded', 'false');
-  }
-  el.enginePill.addEventListener('click', function (ev) {
-    ev.stopPropagation();
-    if (el.engineMenu.hidden) openEngineMenu(); else closeEngineMenu();
-  });
-  document.addEventListener('click', function (ev) {
-    if (el.engineMenu.hidden) return;
-    if (el.engineMenu.contains(ev.target) || el.enginePill.contains(ev.target)) return;
-    closeEngineMenu();
-  });
-  function loadEngines() {
-    fetch('/api/engines', { cache: 'no-store' })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        ENGINES = Array.isArray(d && d.engines) ? d.engines : [];
-        if (picked) {
-          var known = false;
-          for (var k = 0; k < ENGINES.length; k++) if (ENGINES[k].id === picked) known = true;
-          if (!known) {
-            picked = null;
-            try { localStorage.removeItem(ENGINE_KEY); } catch (e) {}
-          }
-        }
-        renderEngines();
-      })
-      .catch(function () {});
-  }
-
-  /* ---------- attachments ---------- */
-  var MAX_FILE_CHARS = 12000;
-  var MAX_FILE_BYTES = 1024 * 1024;
-  var MAX_FILES = 3;
-  var attached = [];
-  var noteTimer = null;
-
-  function fileNote(msg) {
-    el.composerNote.textContent = msg;
-    el.composerNote.hidden = !msg;
-    if (noteTimer) clearTimeout(noteTimer);
-    if (msg) noteTimer = setTimeout(function () { el.composerNote.hidden = true; }, 8000);
-  }
-  function humanSize(n) {
-    if (n < 1024) return n + ' B';
-    if (n < 1048576) return Math.round(n / 1024) + ' KB';
-    return (n / 1048576).toFixed(1) + ' MB';
-  }
-  function renderFiles() {
-    el.attachRow.innerHTML = '';
-    el.attachRow.hidden = attached.length === 0;
-    attached.forEach(function (f, idx) {
-      var chip = document.createElement('span');
-      chip.className = 'attach-chip';
-      var b = document.createElement('b'); b.textContent = f.name; chip.appendChild(b);
-      var i = document.createElement('i'); i.textContent = humanSize(f.size); chip.appendChild(i);
-      var x = document.createElement('button');
-      x.type = 'button'; x.className = 'attach-x'; x.setAttribute('aria-label', 'הסרת קובץ');
-      x.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>';
-      x.addEventListener('click', function () { attached.splice(idx, 1); renderFiles(); });
-      chip.appendChild(x);
-      el.attachRow.appendChild(chip);
-    });
-  }
-  var TEXT_EXT = /^(txt|md|markdown|csv|tsv|json|js|mjs|ts|jsx|tsx|py|html|htm|css|scss|yml|yaml|xml|log|sql|java|c|h|cpp|cs|go|rs|rb|php|sh|env|ini|toml)$/;
-  function addFiles(list) {
-    var arr = Array.prototype.slice.call(list || []);
-    var notes = [];
-    arr.forEach(function (file) {
-      var name = file.name || 'קובץ';
-      var ext = (name.split('.').pop() || '').toLowerCase();
-      var type = file.type || '';
-      if (attached.length >= MAX_FILES) { notes.push('אפשר לצרף עד ' + MAX_FILES + ' קבצים להודעה.'); return; }
-      if (type.indexOf('image/') === 0) { notes.push('תמונות עדיין לא נתמכות — המנועים קוראים טקסט בלבד.'); return; }
-      if (ext === 'pdf') { notes.push('PDF עדיין לא נתמך. אפשר להעתיק את הטקסט ולהדביק אותו בצ׳אט.'); return; }
-      if (!TEXT_EXT.test(ext) && type.indexOf('text/') !== 0) {
-        notes.push('סוג הקובץ' + (ext ? ' .' + ext : '') + ' לא נתמך.');
-        return;
-      }
-      if (file.size > MAX_FILE_BYTES) { notes.push(name + ' גדול מדי (מקסימום 1MB).'); return; }
-      var reader = new FileReader();
-      reader.onload = function () {
-        var text = String(reader.result || '');
-        var cut = false;
-        if (text.length > MAX_FILE_CHARS) { text = text.slice(0, MAX_FILE_CHARS); cut = true; }
-        attached.push({ name: name, size: file.size, text: text });
-        renderFiles();
-        if (cut) fileNote('נקראו ' + MAX_FILE_CHARS + ' התווים הראשונים של ' + name + '.');
-      };
-      reader.onerror = function () { fileNote('לא הצלחתי לקרוא את ' + name + '.'); };
-      reader.readAsText(file);
-    });
-    if (notes.length) fileNote(notes[0]);
-  }
-  el.attachBtn.addEventListener('click', function () { el.fileInput.click(); });
-  el.fileInput.addEventListener('change', function () {
-    addFiles(el.fileInput.files);
-    el.fileInput.value = '';
-  });
-  el.form.addEventListener('dragover', function (e) { e.preventDefault(); });
-  el.form.addEventListener('drop', function (e) {
-    e.preventDefault();
-    if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files);
-  });
-
-  /* ---------- dictation ---------- */
-  var recog = null;
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) {
-    el.micBtn.hidden = true;
-  } else {
-    el.micBtn.addEventListener('click', function () {
-      if (recog) { try { recog.stop(); } catch (e) {} return; }
-      var base = el.input.value;
-      recog = new SR();
-      recog.lang = 'he-IL';
-      recog.interimResults = true;
-      recog.continuous = false;
-      el.micBtn.classList.add('on');
-      recog.onresult = function (ev) {
-        var t = '';
-        for (var i = ev.resultIndex; i < ev.results.length; i++) t += ev.results[i][0].transcript;
-        el.input.value = (base ? base + ' ' : '') + t;
-        autoGrow();
-      };
-      recog.onerror = function () { fileNote('ההכתבה לא עבדה בדפדפן הזה. אפשר להקליד.'); };
-      recog.onend = function () {
-        recog = null;
-        el.micBtn.classList.remove('on');
-        el.input.focus();
-      };
-      try { recog.start(); } catch (e) { recog = null; el.micBtn.classList.remove('on'); }
-    });
-  }
-
-  /* ---------- keyboard / visual viewport ---------- */
-  function syncViewport() {
-    var vv = window.visualViewport;
-    if (!vv) return;
-    var root = document.documentElement;
-    root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
-    root.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px');
-    if (stick) scrollDown(true);
-  }
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', syncViewport);
-    window.visualViewport.addEventListener('scroll', syncViewport);
-    syncViewport();
-  }
-
-  /* ---------- composer ---------- */
-  function autoGrow() {
-    el.input.style.height = 'auto';
-    el.input.style.height = Math.min(el.input.scrollHeight, 200) + 'px';
-  }
-  el.input.addEventListener('input', autoGrow);
-  el.input.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      send(el.input.value);
-    }
-  });
-  el.form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    send(el.input.value);
-  });
-  el.stopBtn.addEventListener('click', function () {
-    if (controller) controller.abort();
-  });
-  el.thread.addEventListener('scroll', function () {
-    stick = nearBottom();
-    el.topbar.classList.toggle('scrolled', el.thread.scrollTop > 6);
-  });
-
-  function setBusy(on) {
-    busy = on;
-    el.sendBtn.disabled = on;
-    el.stopBtn.hidden = !on;
-  }
-
-  function send(raw) {
-    if (busy) return;
-    var text = String(raw || '').trim();
-    var filesNow = attached.slice();
-    if (!text && !filesNow.length) return;
-    if (!text) text = 'תסכם לי את הקובץ.';
-    var chat = activeChat();
-    if (!chat) { newChat(); chat = activeChat(); }
-
-    el.input.value = '';
-    autoGrow();
-
-    var apiText = text;
-    filesNow.forEach(function (f) {
-      apiText += '\n\n--- קובץ: ' + f.name + ' ---\n' + f.text + '\n--- סוף הקובץ ---';
-    });
-    var display = text + (filesNow.length
-      ? '\n📎 ' + filesNow.map(function (f) { return f.name; }).join(', ')
-      : '');
-
-    attached = [];
-    renderFiles();
-    fileNote('');
-
-    chat.messages.push({ role: 'user', content: apiText, display: display });
-    if (!chat.title) chat.title = titleFrom(text);
-    chat.at = Date.now();
-    save();
-
-    showEmpty(false);
-    stick = true;
-    makeMessage('user', display);
-    scrollDown(true);
-
-    var holder = makeMessage('assistant', '');
-    holder.bubble.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
-    scrollDown(true);
-
-    var answer = '';
-    var started = false;
-    setBusy(true);
-    controller = new AbortController();
-
-    var payload = chat.messages.slice(-MAX_SEND).map(function (m) {
-      var c = m.content;
-      if (c.length > 24000) c = c.slice(0, 24000);
-      return { role: m.role, content: c };
-    });
-    var total = 0;
-    for (var pi = 0; pi < payload.length; pi++) total += payload[pi].content.length;
-    while (total > 60000 && payload.length > 2) {
-      total -= payload[0].content.length;
-      payload.shift();
-    }
-
-    fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: payload, engine: picked || undefined }),
-      signal: controller.signal
-    }).then(function (res) {
-      if (!res.ok) {
-        return res.json().catch(function () { return {}; }).then(function (err) {
-          throw new Error(err && err.message ? err.message : 'הבקשה נכשלה.');
-        });
-      }
-      var reader = res.body.getReader();
-      var decoder = new TextDecoder();
-      var buffer = '';
-
-      function pump() {
-        return reader.read().then(function (r) {
-          if (r.done) return;
-          buffer += decoder.decode(r.value, { stream: true });
-          var frames = buffer.split('\n\n');
-          buffer = frames.pop() || '';
-          frames.forEach(function (frame) {
-            var line = frame.trim();
-            if (line.indexOf('data:') !== 0) return;
-            var data = line.slice(5).trim();
-            if (!data || data === '[DONE]') return;
-            try {
-              var obj = JSON.parse(data);
-              if (obj && typeof obj.t === 'string' && obj.t) {
-                if (!started) { started = true; holder.bubble.innerHTML = ''; }
-                answer += obj.t;
-                holder.bubble.innerHTML = renderMarkdown(answer);
-                scrollDown();
-              }
-            } catch (e) {}
-          });
-          return pump();
-        });
-      }
-      return pump();
-    }).then(function () {
-      setBusy(false);
-      controller = null;
-      if (answer) {
-        chat.messages.push({ role: 'assistant', content: answer });
-        chat.at = Date.now();
-        save();
-        holder.bubble.innerHTML = renderMarkdown(answer);
-        addCopyButton(holder.wrap, function () { return answer; });
-      } else {
-        holder.bubble.innerHTML = 'לא חזרה תשובה. נסו שוב.';
-        holder.wrap.classList.add('error');
-      }
-      scrollDown();
-      renderList();
-      refreshQuota();
-    }).catch(function (err) {
-      setBusy(false);
-      controller = null;
-      if (err && err.name === 'AbortError') {
-        if (answer) {
-          chat.messages.push({ role: 'assistant', content: answer });
-          chat.at = Date.now();
-          save();
-          holder.bubble.innerHTML = renderMarkdown(answer) + '<p><em>(נעצר)</em></p>';
-          addCopyButton(holder.wrap, function () { return answer; });
-          renderList();
-        } else {
-          holder.wrap.remove();
-        }
-        refreshQuota();
-        return;
-      }
-      holder.wrap.classList.add('error');
-      holder.bubble.innerHTML = esc(err && err.message ? err.message : 'משהו השתבש. נסו שוב.');
-      scrollDown();
-    });
-  }
-
-  /* ---------- suggestions ---------- */
-  var chips = document.querySelectorAll('.chips button');
-  for (var ci = 0; ci < chips.length; ci++) {
-    chips[ci].addEventListener('click', function () {
-      send(this.getAttribute('data-prompt'));
-    });
-  }
-
-  /* ---------- boot ---------- */
-  loadStore();
-  renderThread();
-  renderList();
-  renderFiles();
-  renderEngines();
-  loadEngines();
-  refreshQuota();
-})();

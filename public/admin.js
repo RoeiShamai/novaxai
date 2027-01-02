@@ -1,194 +1,75 @@
-/* NovaxAI — admin control center. Talks only to /api/admin/* which is
-   authorised server-side; this page is not protected by being hidden. */
-(function () {
-  'use strict';
-
-  function api(path, options) {
-    return fetch(path, Object.assign({ cache: 'no-store', headers: { 'Content-Type': 'application/json' } }, options || {}))
-      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, data: d }; }); });
-  }
-
-  function esc(v) {
-    return String(v == null ? '' : v)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
-
-  function toast(text) {
-    if (window.NovaxPage && window.NovaxPage.toast) return window.NovaxPage.toast(text);
-  }
-
-  var state = null;
-
-  function paintStats(data) {
-    var users = data.users || [];
-    var todayMessages = users.reduce(function (n, u) { return n + Number(u.today || 0); }, 0);
-    var activeEngines = (data.engines || []).filter(function (e) { return e.configured && e.on && e.remaining > 0; }).length;
-    var stats = [
-      { label: 'משתמשים', value: users.length },
-      { label: 'הודעות היום', value: todayMessages },
-      { label: 'מנועים פעילים', value: activeEngines + ' / ' + (data.engines || []).length },
-      { label: 'קודי קופון', value: (data.promos || []).length }
-    ];
-    document.getElementById('stats').innerHTML = stats.map(function (s) {
-      return '<div class="stat"><b>' + esc(s.value) + '</b><span>' + esc(s.label) + '</span></div>';
-    }).join('');
-  }
-
-  function switchRow(key, label, on, note) {
-    return '' +
-      '<div class="row-item">' +
-        '<div class="grow"><b>' + esc(label) + '</b>' + (note ? '<small>' + esc(note) + '</small>' : '') + '</div>' +
-        '<span class="sw"><span>' + (on ? 'פעיל' : 'כבוי') + '</span>' +
-        '<button type="button" class="' + (on ? 'on' : '') + '" data-switch="' + esc(key) + '" data-on="' + (on ? '1' : '0') + '"><i></i></button></span>' +
-      '</div>';
-  }
-
-  function paintSwitches(data) {
-    var html = '';
-    html += switchRow('chat', 'הצ׳אט באתר', data.switches.chat, 'כיבוי עוצר תשובות לכל המשתמשים עד להפעלה מחדש');
-    html += switchRow('signups', 'הרשמה', data.switches.signups, 'כיבוי חוסם פתיחת חשבונות חדשים');
-    document.getElementById('switches').innerHTML = html;
-  }
-
-  function paintEngines(data) {
-    document.getElementById('engines').innerHTML = (data.engines || []).map(function (e) {
-      var note = e.configured
-        ? 'נשארו היום ' + e.remaining + ' מתוך ' + e.limit + (e.cooling ? ' · בקירור' : '')
-        : 'לא מוגדר בסביבה';
-      return switchRow('engine_' + e.id, e.name, e.on, e.desc + ' · ' + note);
-    }).join('');
-  }
-
-  function paintPromos(data) {
-    var promos = data.promos || [];
-    if (!promos.length) {
-      document.getElementById('promos').innerHTML = '<p class="muted small">אין קודים עדיין.</p>';
-      return;
-    }
-    document.getElementById('promos').innerHTML = promos.map(function (p) {
-      return '' +
-        '<div class="row-item">' +
-          '<div class="grow"><b dir="ltr">' + esc(p.code) + '</b>' +
-            '<small>' + Number(p.percent_off) + '% הנחה' +
-            (p.plan ? ' · ' + esc(p.plan) : ' · כל החבילות') +
-            ' · ' + Number(p.uses) + ' שימושים' + (Number(p.max_uses) ? ' מתוך ' + Number(p.max_uses) : '') + '</small></div>' +
-          '<span class="pill ' + (p.active ? '' : 'off') + '">' + (p.active ? 'פעיל' : 'כבוי') + '</span>' +
-          '<button class="btn btn-ghost mini" type="button" data-promo="' + esc(p.id) + '" data-active="' + (p.active ? '0' : '1') + '">' +
-            (p.active ? 'כיבוי' : 'הפעלה') + '</button>' +
-        '</div>';
-    }).join('');
-  }
-
-  function paintUsers(data) {
-    var users = data.users || [];
-    var body = document.getElementById('users');
-    if (!users.length) {
-      body.innerHTML = '<tr><td colspan="7" class="muted">אין משתמשים עדיין.</td></tr>';
-      return;
-    }
-    body.innerHTML = users.map(function (u) {
-      var when = u.created_at ? new Date(u.created_at).toLocaleDateString('he-IL') : '';
-      return '<tr>' +
-        '<td>' + esc(u.id) + '</td>' +
-        '<td>' + esc(u.name) + '</td>' +
-        '<td dir="ltr">' + esc(u.email) + '</td>' +
-        '<td>' + esc(u.plan) + '</td>' +
-        '<td>' + Number(u.today || 0) + '</td>' +
-        '<td>' + esc(when) + '</td>' +
-        '<td style="white-space:nowrap">' +
-          '<button class="btn btn-ghost mini" type="button" data-user="' + esc(u.id) + '" data-action="plan" data-plan="free">חינם</button> ' +
-          '<button class="btn btn-ghost mini" type="button" data-user="' + esc(u.id) + '" data-action="plan" data-plan="plus">Plus</button> ' +
-          '<button class="btn btn-ghost mini" type="button" data-user="' + esc(u.id) + '" data-action="plan" data-plan="pro">Pro</button> ' +
-          '<button class="btn btn-ghost mini" type="button" data-user="' + esc(u.id) + '" data-action="reset">איפוס</button> ' +
-          '<button class="btn btn-ghost mini" type="button" data-user="' + esc(u.id) + '" data-action="delete">מחיקה</button>' +
-        '</td>' +
-      '</tr>';
-    }).join('');
-  }
-
-  function paint(data) {
-    state = data;
-    document.getElementById('whoami').textContent = data.admin;
-    document.getElementById('storageNote').textContent = 'אחסון: ' + (data.storage === 'postgres' ? 'Postgres' : 'זיכרון');
-    paintStats(data);
-    paintSwitches(data);
-    paintEngines(data);
-    paintPromos(data);
-    paintUsers(data);
-  }
-
-  function load() {
-    api('/api/admin/overview').then(function (res) {
-      if (!res.ok) {
-        document.getElementById('stats').innerHTML = '<div class="stat"><b>403</b><span>אין הרשאה</span></div>';
-        return;
-      }
-      paint(res.data);
-    });
-  }
-
-  document.addEventListener('click', function (ev) {
-    var sw = ev.target.closest ? ev.target.closest('[data-switch]') : null;
-    if (sw) {
-      var key = sw.getAttribute('data-switch');
-      var next = sw.getAttribute('data-on') !== '1';
-      sw.disabled = true;
-      api('/api/admin/switch', { method: 'POST', body: JSON.stringify({ key: key, on: next }) })
-        .then(function (res) {
-          if (!res.ok) toast((res.data && res.data.message) || 'לא הצלחנו לשנות');
-          load();
-        });
-      return;
-    }
-
-    var promo = ev.target.closest ? ev.target.closest('[data-promo]') : null;
-    if (promo) {
-      api('/api/admin/promos/toggle', {
-        method: 'POST',
-        body: JSON.stringify({ id: Number(promo.getAttribute('data-promo')), active: promo.getAttribute('data-active') === '1' })
-      }).then(load);
-      return;
-    }
-
-    var user = ev.target.closest ? ev.target.closest('[data-user]') : null;
-    if (user) {
-      var action = user.getAttribute('data-action');
-      if (action === 'delete' && !window.confirm('למחוק את המשתמש? הפעולה לא ניתנת לביטול.')) return;
-      api('/api/admin/user', {
-        method: 'POST',
-        body: JSON.stringify({
-          id: Number(user.getAttribute('data-user')),
-          action: action,
-          plan: user.getAttribute('data-plan')
-        })
-      }).then(function (res) {
-        if (!res.ok) toast((res.data && res.data.message) || 'הפעולה נכשלה');
-        load();
-      });
-    }
-  });
-
-  var create = document.getElementById('promoCreate');
-  if (create) {
-    create.addEventListener('click', function () {
-      var code = document.getElementById('promoCode').value.trim();
-      var percent = Number(document.getElementById('promoPercent').value);
-      var plan = document.getElementById('promoPlan').value;
-      var max = Number(document.getElementById('promoMax').value) || 0;
-      create.disabled = true;
-      api('/api/admin/promos', { method: 'POST', body: JSON.stringify({ code: code, percentOff: percent, plan: plan, maxUses: max }) })
-        .then(function (res) {
-          create.disabled = false;
-          if (!res.ok) { toast((res.data && res.data.message) || 'לא נוצר'); return; }
-          document.getElementById('promoCode').value = '';
-          document.getElementById('promoPercent').value = '';
-          document.getElementById('promoMax').value = '';
-          toast('הקוד נוצר');
-          load();
-        });
-    });
-  }
-
-  load();
-})();
+'use strict';
+const tabs=['סקירה','משתמשים','מנועים','מבצעים','הגדרות'],board=$('#board');
+let current=0,state,busy=false,query='';
+const option=(p,id)=>'<option value="'+esc(p.id)+'" '+(p.id===id?'selected':'')+'>'+esc(p.name)+'</option>';
+const planName=id=>esc(state.plans.find(p=>p.id===id)?.name);
+function toggle(key,on,label){
+ return '<button role="switch" aria-label="'+esc(label)+'" aria-checked="'+!!on+'" data-switch="'+esc(key)+'">'+(on?'פעיל':'כבוי')+'</button>'
+}
+function table(headers,rows){
+ return rows.length?'<table><thead><tr>'+headers.map((h,i)=>'<th class="'+(i===1?'email':'')+'">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((v,i)=>'<td data-label="'+headers[i]+'">'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>':'<p>אין תוצאות להצגה.</p>'
+}
+function users(){
+ $('#people').innerHTML=table(['שם','דוא״ל','חבילה','שימוש היום','הצטרפות','כניסה אחרונה','פעולות'],state.users.filter(u=>(u.name+' '+u.email).toLowerCase().includes(query.toLowerCase())).map(u=>[
+ esc(u.name),ltr(u.email),'<select aria-label="חבילה עבור '+esc(u.name)+'" data-user="'+u.id+'">'+state.plans.map(p=>option(p,u.plan)).join('')+'</select>',ltr(num(u.today)),date(u.created_at),date(u.last_login_at),
+ '<button data-action="reset" value="'+u.id+'">איפוס מכסה</button><button data-action="delete" value="'+u.id+'">מחיקה</button>'
+ ]))
+}
+function overview(){
+ const day=v=>new Intl.DateTimeFormat('he-IL',{timeZone:'Asia/Jerusalem'}).format(v);
+ const stats=[['משתמשים',num(state.users.length)],['הצטרפו היום',num(state.users.filter(u=>u.created_at&&day(new Date(u.created_at))===day(new Date())).length)],['הודעות היום',num(state.users.reduce((a,u)=>a+u.today,0))],['אחסון',storage(state.storage)]];
+ return '<div class="grid">'+stats.map(([k,v])=>'<article>'+k+'<strong>'+v+'</strong></article>').join('')+'</div>'+[['chat','שיחות'],['signups','הרשמה']].map(([k,v])=>'<article class="row">'+v+toggle(k,state.switches[k],v)+'</article>').join('')
+}
+function engines(){
+ return state.engines.map(e=>'<article><div class="row"><h3>'+esc(e.name)+'</h3><span class="chip">'+(e.configured?'מוגדר':'לא מוגדר')+'</span>'+(e.cooling?'<span class="chip">בהמתנה</span>':'')+toggle('engine_'+e.id,e.on,e.name)+'</div><p>'+esc(e.desc)+'</p>יתרה '+ltr(num(e.remaining)+' / '+num(e.limit))+(e.limit>0&&Number.isFinite(e.remaining)?'<progress aria-label="יתרה" max="'+esc(e.limit)+'" value="'+esc(e.remaining)+'"></progress>':'')+'</article>').join('')||'אין מנועים להצגה.'
+}
+function promos(){
+ return '<form class="row"><label>קוד<input dir="ltr" name="code" required pattern="[A-Z0-9\\-]{3,24}" title="אותיות לטיניות גדולות, ספרות ומקפים בלבד"></label><label>אחוז הנחה<input type="number" name="percentOff" min="1" max="100" required></label><label>חבילה<select name="plan"><option value="">כל החבילות</option>'+state.plans.filter(p=>p.id!=='free').map(p=>option(p)).join('')+'</select></label><label>מכסת שימושים<input name="maxUses" type="number" required min="1"></label><button class="btn primary">יצירה</button></form>'+
+ table(['קוד','הנחה','חבילה','שימושים','מצב'],state.promos.map(p=>[ltr(p.code),ltr(num(p.percent_off)+'%'),p.plan?planName(p.plan):'כל החבילות',ltr(num(p.uses)+' / '+num(p.max_uses)),toggle('promo:'+p.id,p.active,p.code)]))
+}
+function render(){
+ $('.management nav').innerHTML=tabs.map((t,i)=>'<button aria-pressed="'+(i===current)+'" value="'+i+'">'+t+'</button>').join('');
+ board.innerHTML='<h2>'+tabs[current]+'</h2>'+[overview,()=>'<input type="search" aria-label="חיפוש משתמשים" placeholder="חיפוש לפי שם או דוא״ל" value="'+esc(query)+'"><div id="people"></div>',engines,promos,()=>'<article>אתר · '+esc(state.site)+'<p>אחסון · '+storage(state.storage)+'</p>ניהול · '+ltr(state.admin)+'</article>'][current]();
+ if(current===1){users();$('input',board).oninput=e=>{query=e.target.value;users()}}
+}
+async function load(){
+ try{if(!state)session((await api('/api/me')).user);state=await api('/api/admin/overview');render()}
+ catch(e){retry(board,e,load);$('.management nav').replaceChildren()}
+}
+async function mutate(path,data){
+ if(busy)return;
+ busy=true;board.inert=true;
+ try{await api('/api/admin/'+path,data);toast('השינוי נשמר');await load()}
+ catch(e){toast(e.message);render()}
+ finally{busy=false;board.inert=false}
+}
+$('.management nav').onclick=e=>{if(!busy&&e.target.matches('button')){current=Number(e.target.value);render()}};
+board.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const key=b.dataset.switch;
+ if(key){
+  const on=b.getAttribute('aria-checked')!=='true';
+  b.setAttribute('aria-checked',on);b.textContent=on?'פעיל':'כבוי';
+  if(key.startsWith('promo:'))mutate('promos/toggle',{id:Number(key.slice(6)),active:on});
+  else mutate('switch',{key,on})
+ }
+ const action=b.dataset.action;
+ if(action){
+  const id=Number(b.value),u=state.users.find(x=>x.id===id);
+  if(!confirm((action==='reset'?'לאפס את המכסה של ':'למחוק את החשבון של ')+u.email+'?'))return;
+  if(action==='delete'&&!confirm('המחיקה סופית. לאשר מחיקה?'))return;
+  mutate('user',{id,action,plan:u.plan})
+ }
+};
+board.onchange=e=>{
+ const s=e.target;if(!s.dataset.user)return;
+ const id=Number(s.dataset.user),u=state.users.find(x=>x.id===id);
+ if(confirm('לשנות את החבילה של '+u.email+' ל־'+s.selectedOptions[0].textContent+'?'))mutate('user',{id,action:'plan',plan:s.value});
+ else s.value=u.plan
+};
+board.onsubmit=e=>{
+ e.preventDefault();const v=Object.fromEntries(new FormData(e.target));
+ if(!/^[A-Z0-9-]{3,24}$/.test(v.code))return toast('קוד לא תקין');
+ mutate('promos',{code:v.code,percentOff:Number(v.percentOff),plan:v.plan||null,maxUses:Number(v.maxUses)})
+};
+load()

@@ -76,11 +76,12 @@ const PLANS = {
     priceMonth: 39,
     priceYear: 390,
     dailyMessages: 150,
+    credits: 1500,
     badge: 'הכי פופולרי',
     cta: 'בחר Plus',
     features: [
-      '150 הודעות ביום',
-      'עדיפות בתור המנועים',
+      'מכסה יומית של 1,500 קרדיטים',
+      'מנועים חזקים יותר עולים יותר קרדיטים',
       'בחירת מנוע ידנית',
       'תשובות ארוכות יותר',
       'תמיכה במייל'
@@ -93,10 +94,11 @@ const PLANS = {
     priceMonth: 79,
     priceYear: 790,
     dailyMessages: 400,
+    credits: 4000,
     badge: null,
     cta: 'בחר Pro',
     features: [
-      '400 הודעות ביום',
+      'מכסה יומית של 4,000 קרדיטים',
       'עדיפות ראשונה במנועים',
       'חשיפה מוקדמת ל־Nova X',
       'שימוש מסחרי',
@@ -119,6 +121,7 @@ function publicPlans() {
       priceMonth: p.priceMonth,
       priceYear: p.priceYear,
       dailyMessages: p.dailyMessages,
+      credits: p.credits || null,
       badge: p.badge,
       cta: p.cta,
       features: p.features
@@ -142,6 +145,7 @@ const ENGINES = [
     key: process.env.UNCL_API_KEY || '',
     model: process.env.UNCL_MODEL || '',
     maxTokens: 8192,
+    cost: 8,
     dailyLimit: Number(process.env.UNCL_DAILY || 150)
   },
   {
@@ -153,6 +157,7 @@ const ENGINES = [
     key: process.env.UNLID_API_KEY || '',
     model: process.env.UNLID_MODEL || '',
     maxTokens: 1024,
+    cost: 3,
     dailyLimit: Number(process.env.UNLID_DAILY || 15)
   },
   {
@@ -164,6 +169,7 @@ const ENGINES = [
     key: process.env.ANONROUTER_API_KEY || '',
     model: process.env.ANONROUTER_MODEL || '',
     maxTokens: 4096,
+    cost: 4,
     dailyLimit: Number(process.env.ANONROUTER_DAILY || 20)
   },
   {
@@ -175,6 +181,7 @@ const ENGINES = [
     key: process.env.LOCAL_API_KEY || 'local',
     model: process.env.LOCAL_MODEL || 'local',
     maxTokens: Number(process.env.LOCAL_MAX_TOKENS || 4096),
+    cost: 1,
     dailyLimit: Number(process.env.LOCAL_DAILY || 2000),
     probe: true
   },
@@ -529,6 +536,7 @@ const mem = {
   byEmail: new Map(),
   sessions: new Map(),
   usage: new Map(),
+  credits: new Map(),
   planRequests: [],
   settings: new Map(),
   promos: [],
@@ -553,10 +561,12 @@ const SCHEMA = [
      expires_at TIMESTAMPTZ NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id)`,
+  `ALTER TABLE usage_daily ADD COLUMN IF NOT EXISTS credits INT NOT NULL DEFAULT 0`,
   `CREATE TABLE IF NOT EXISTS usage_daily (
      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
      day DATE NOT NULL,
      count INT NOT NULL DEFAULT 0,
+     credits INT NOT NULL DEFAULT 0,
      PRIMARY KEY (user_id, day)
    )`,
   `CREATE TABLE IF NOT EXISTS plan_requests (
@@ -709,6 +719,34 @@ const db = {
       return r.rows[0] ? Number(r.rows[0].count) : 0;
     }
     return mem.usage.get(userId + ':' + dayKey()) || 0;
+  },
+
+  async creditsToday(userId) {
+    if (this.mode === 'postgres') {
+      const r = await this.pool.query(
+        'SELECT credits FROM usage_daily WHERE user_id = $1 AND day = $2',
+        [userId, dayKey()]
+      );
+      return r.rows[0] ? Number(r.rows[0].credits) : 0;
+    }
+    return mem.credits.get(userId + ':' + dayKey()) || 0;
+  },
+
+  async addCredits(userId, n) {
+    const amount = Math.max(1, Math.round(Number(n) || 1));
+    if (this.mode === 'postgres') {
+      const r = await this.pool.query(
+        `INSERT INTO usage_daily (user_id, day, count, credits) VALUES ($1, $2, 1, $3)
+           ON CONFLICT (user_id, day) DO UPDATE SET count = usage_daily.count + 1, credits = usage_daily.credits + $3
+         RETURNING credits`,
+        [userId, dayKey(), amount]
+      );
+      return Number(r.rows[0].credits);
+    }
+    const k = userId + ':' + dayKey();
+    mem.usage.set(k, (mem.usage.get(k) || 0) + 1);
+    mem.credits.set(k, (mem.credits.get(k) || 0) + amount);
+    return mem.credits.get(k);
   },
 
   async addUsage(userId) {
@@ -1032,14 +1070,30 @@ async function currentUser(req) {
 async function limitState(req, user) {
   if (user) {
     const plan = planFor(user.plan);
-    const used = await db.usageToday(user.id);
-    return {
+    const base = {
       authed: true,
-      user: { name: user.name, email: user.email, plan: user.plan, planName: plan.name },
+      user: { name: user.name, email: user.email, plan: user.plan, planName: plan.name }
+    };
+    if (plan.credits) {
+      const spent = await db.creditsToday(user.id);
+      const limit = plan.credits;
+      const remaining = Math.max(0, limit - spent);
+      return Object.assign(base, {
+        mode: 'credits',
+        used: spent,
+        limit: limit,
+        remaining: remaining,
+        percent: Math.round((remaining / limit) * 100)
+      });
+    }
+    const used = await db.usageToday(user.id);
+    return Object.assign(base, {
+      mode: 'messages',
       used: used,
       limit: plan.dailyMessages,
-      remaining: Math.max(0, plan.dailyMessages - used)
-    };
+      remaining: Math.max(0, plan.dailyMessages - used),
+      percent: Math.round((Math.max(0, plan.dailyMessages - used) / plan.dailyMessages) * 100)
+    });
   }
   const ip = clientIp(req);
   return {
@@ -1150,8 +1204,8 @@ async function handleChat(req, res) {
     sendJson(res, 429, {
       error: 'rate_limited',
       message: user
-        ? 'נגמרו ההודעות של התוכנית שלך להיום. אפשר לשדרג בתוכניות, או לחזור מחר — המכסה מתאפסת בחצות UTC.'
-        : 'נגמרו ההודעות החינמיות להיום. אפשר לחזור מחר — המכסה מתאפסת בחצות UTC.',
+        ? 'נגמרה המכסה היומית שלך. היא מתאפסת ב23:59, ואפשר לשדרג בכל רגע.'
+        : 'נגמרו ההודעות החינמיות להיום. המכסה מתאפסת ב23:59.',
       remaining: 0,
       upgrade: !user
     });
@@ -1170,6 +1224,22 @@ async function handleChat(req, res) {
       await new Promise((resolve) => setTimeout(resolve, waitMs + 500));
       chain = chainFor(messages, picked);
     }
+  }
+  const chosenEngine = picked || chain[0] || null;
+  const cost = (chosenEngine && chosenEngine.cost) || 3;
+  if (state.mode === 'credits' && state.remaining < cost) {
+    const cheaper = ENGINES.filter(function (e) { return engineReady(e) && (e.cost || 3) <= state.remaining; })
+      .sort(function (a, b) { return (a.cost || 3) - (b.cost || 3); })[0];
+    sendJson(res, 429, {
+      error: 'rate_limited',
+      message: cheaper
+        ? 'נשארו ' + state.remaining + ' קרדיטים בלבד, והמנוע הזה עולה ' + cost + '. אפשר להמשיך עם ' + cheaper.name + ' שעולה ' + (cheaper.cost || 3) + '.'
+        : 'נגמרו הקרדיטים היומיים. המכסה מתאפסת ב23:59.',
+      remaining: state.remaining,
+      percent: state.percent,
+      upgrade: true
+    });
+    return;
   }
   let systemPrompt = buildSystemPrompt(picked ? picked.name : (chain[0] ? chain[0].name : undefined));
 
@@ -1258,7 +1328,11 @@ async function handleChat(req, res) {
 
   if (user) {
     try {
-      await db.addUsage(user.id);
+      if (state.mode === 'credits') {
+        await db.addCredits(user.id, cost);
+      } else {
+        await db.addUsage(user.id);
+      }
     } catch (e) {
       console.error('[usage] could not record: ' + (e && e.message));
     }
@@ -1596,6 +1670,15 @@ async function handleAdmin(req, res, pathOnly) {
 
   if (pathOnly === '/api/admin/publish' && req.method === 'POST') {
     const ghToken = process.env.GITHUB_TOKEN || '';
+    const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const machineOk = Boolean(ghToken) && bearer === ghToken;
+    if (!machineOk) {
+      const pubUser = await currentUser(req);
+      if (!isAdmin(pubUser)) {
+        sendJson(res, 403, { error: 'forbidden', message: 'אין הרשאה לפרסם.' });
+        return;
+      }
+    }
     const repo = process.env.GITHUB_REPO || 'RoeiShamai/novaxai';
     const branch = process.env.GITHUB_BRANCH || 'main';
     if (!ghToken) {
@@ -1642,7 +1725,7 @@ async function handleAdmin(req, res, pathOnly) {
       }
     }
     const failed = results.filter(function (r) { return !r.ok; });
-    console.log('[publish] ' + (results.length - failed.length) + '/' + results.length + ' files by ' + user.email);
+    console.log('[publish] ' + (results.length - failed.length) + '/' + results.length + ' files');
     sendJson(res, failed.length ? 207 : 200, { ok: failed.length === 0, results: results });
     return;
   }
@@ -1732,6 +1815,8 @@ async function handle(req, res) {
       remaining: state.remaining,
       used: state.used,
       limit: state.limit,
+      mode: state.mode || 'messages',
+      percent: state.percent,
       site: SITE_NAME,
       authed: state.authed,
       user: state.user
@@ -1744,7 +1829,7 @@ async function handle(req, res) {
     const state = await limitState(req, user);
     sendJson(res, 200, {
       user: user ? { name: user.name, email: user.email, plan: user.plan, planName: planFor(user.plan).name, created_at: user.created_at } : null,
-      usage: { used: state.used, limit: state.limit, remaining: state.remaining },
+      usage: { used: state.used, limit: state.limit, remaining: state.remaining, mode: state.mode || 'messages', percent: state.percent },
       plan: planFor(user ? user.plan : 'free'),
       plans: publicPlans(),
       storage: db.mode

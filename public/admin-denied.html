@@ -1,20 +1,21 @@
-<!DOCTYPE html>
-<html lang="he" dir="rtl" data-theme="dark">
+<!doctype html>
+<html lang="he" dir="rtl">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>NovaxAI — אין הרשאה</title>
-<meta name="robots" content="noindex" />
-<link rel="stylesheet" href="/site.css?v=3" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>אין הרשאה | NovaxAI</title>
+<script>try{if(localStorage.getItem('novax.theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap">
+<link rel="stylesheet" href="/site.css">
+
+<script defer src="/main.js"></script>
+
 </head>
-<body>
-<div class="grain" aria-hidden="true"></div>
-<main class="wrap" style="min-height:80vh;display:grid;place-items:center;text-align:center">
-  <div>
-    <h1 style="font-size:26px;margin-bottom:10px">אין הרשאה</h1>
-    <p class="muted" style="margin-bottom:22px">הדף הזה פתוח רק לחשבון הניהול.</p>
-    <a class="btn btn-solid" href="/">לדף הבית</a>
-  </div>
-</main>
+<body id="admin-denied">
+
+<main class="centerbox center"><div><i data-icon="lock"></i><h1>אין הרשאה</h1><p>העמוד הזה מיועד לבעלי האתר בלבד.</p><a class="btn primary" href="/app">חזרה לשיחה</a></div></main>
+
+<div id="toast" role="status" hidden></div>
 </body>
 </html>
