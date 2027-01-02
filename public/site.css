@@ -184,3 +184,6 @@ button:active{transform:scale(.985)}
   body{animation:none}
   *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
 }
+
+/* Headline typeface, chosen by the owner: display face on the hero headline only. */
+.hero h1{font-family:"Secular One","Assistant",sans-serif;font-weight:400;letter-spacing:-.01em;line-height:1.1}
