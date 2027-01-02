@@ -247,6 +247,7 @@ function nowInIsrael() {
 
 // Greetings and pleasantries contain words like "today" but ask for nothing
 // current. Searching for them dragged war and news headlines into "how are you".
+const WANTS_CODE = /(קוד|קוד פתוח|תכתוב לי קוד|לכתוב קוד|בנה לי|תבנה|לבנות|בוט|סקריפט|פונקציה|מחלקה|ריפו|repo|code|script|bot|function|class|api|python|javascript|js|node|react|sql|html|css)/i;
 const SMALL_TALK = /^\s*(היי|הי|שלום|אהלן|הלו|בוקר טוב|צהריים טובים|ערב טוב|לילה טוב|מה נשמע|מה שלומך|מה קורה|מה המצב|תודה|תודה רבה|סבבה|אוקיי|אוקי|בסדר|hi|hello|hey|thanks|thank you|ok|okay|good morning|good evening)[\s!.,?~-]*(אחי|גבר|חבר|כפרה|מה שלומך|מה נשמע|מה קורה|מה המצב|הכל טוב|הכל בסדר)?[\s!.,?~-]*$/i;
 function isSmallTalk(text) {
   const t = String(text || '').trim();
@@ -443,6 +444,7 @@ function buildSystemPrompt(engineName, profile) {
     'בעברית: אף מילה או תו מסינית, יפנית או קוריאנית בתוך תשובה בעברית. יוצאים מן הכלל: קוד, שם של מקום או אדם, ומונח שהמשתמש ביקש לתרגם או להסביר. אם עלה לך מונח זר כזה בראש — כתוב אותו בעברית או באנגלית, לא בסינית.',
     'הסגנון שלך: ישיר, חד, ענייני, בלי חנופה ובלי הקדמות מיותרות. תשובה מלאה אבל לא מפוזרת.',
     'כשמבקשים קוד — תן מימוש מלא ועובד, לא שלד ולא קטע חלקי. כלול את כל מה שצריך כדי שזה ירוץ כמו שצריך: ייבוא, הגדרות, פונקציות עזר וטיפול בשגיאות, עם הערות הסבר בעברית בתוך הקוד.',
+    'אם המשתמש ביקש לבנות משהו, או אישר תוכנית ("יאללה", "תתחיל", "כן") — כתוב עכשיו את הקוד המלא והעובד בבת אחת. אל תחזור על התוכנית, אל תסכם אותה ואל תשאל שאלות נוספות לפני הקוד. תכנון קצר של שורה או שתיים, ואז הקוד.',
     'תן תשובה מלאה ומלאה עד הסוף. אל תקצר ואל תפצל את התשובה לחלקים כדי לחסוך מקום, ואל תבקש מהמשתמש לכתוב "המשך". אם התשובה ארוכה, פשוט תמשיך לכתוב אותה ברצף.',
     'אם המשתמש כותב "המשך" — תמשיך בדיוק מהנקודה שבה עצרת, בלי לחזור על מה שכבר נכתב ובלי הקדמות.',
     'כשמבקשים רשימה, תן רשימה קריאה ומלאה.',
@@ -1673,6 +1675,16 @@ async function handleChat(req, res) {
       if (image) chain = chain.filter(function (e) { return e.supportsImages; });
     }
   }
+  // Code and build requests are the one place where the local engine hurts:
+  // it is slow and tends to answer with another plan. Those go to the strongest
+  // cloud engine first; everything else still prefers the home machine.
+  if (WANTS_CODE.test(lastText)) {
+    const heavy = chain.find(function (e) { return e.id === 'quasar'; });
+    const rest = chain.filter(function (e) { return e.id !== 'quasar' && e.id !== 'vega'; });
+    const local = chain.filter(function (e) { return e.id === 'vega'; });
+    if (heavy) chain = [heavy].concat(rest, local);
+  }
+
   const chosenEngine = chain[0] || null;
   const cost = profile.cost || 2;
   if ((state.mode === 'credits' || state.mode === 'weekly') && state.remaining < cost) {
@@ -1865,7 +1877,7 @@ async function handleChat(req, res) {
       // If the engine goes silent mid-answer there is nothing to wait for: cut
       // it loose and tell the visitor plainly instead of leaving the page
       // spinning until the two minute cap.
-      const idleMs = Number(process.env.STREAM_IDLE_MS || (current && current.id === 'vega' ? 25000 : 35000));
+      const idleMs = Number(process.env.STREAM_IDLE_MS || (current && current.id === 'vega' ? 60000 : 60000));
       let stalled = false;
       let idleTimer = setTimeout(function () { stalled = true; try { reader.cancel(); } catch (e) {} }, idleMs);
       try {

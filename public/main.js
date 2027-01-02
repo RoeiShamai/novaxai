@@ -30,7 +30,9 @@ class ApiError extends Error{
  constructor(status,data){super(data.message||'לא ניתן להשלים את הבקשה כרגע.');Object.assign(this,data,{status})}
 }
 async function api(url,body,consume,controller=new AbortController()){
- const timer=setTimeout(()=>controller.abort(),30000);
+ // A streamed answer is not a request that should be cut at 30 seconds: code
+ // answers legitimately take minutes. Only plain requests keep the short timer.
+ const timer=setTimeout(()=>controller.abort(),consume?600000:30000);
  try{
   const response=await fetch(url,{credentials:'same-origin',signal:controller.signal,headers:{'Content-Type':'application/json',Accept:consume?'text/event-stream':'application/json'},method:body===undefined?'GET':'POST',body:body==null?undefined:JSON.stringify(body)});
   if(response.ok&&consume)return await consume(response.body.getReader());
