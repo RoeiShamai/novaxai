@@ -1875,7 +1875,19 @@ async function handle(req, res) {
       sendJson(res, 403, { error: 'forbidden' });
       return;
     }
-    const q = new URL(req.url, 'http://localhost').searchParams.get('q') || 'ישראל';
+    const u = new URL(req.url, 'http://localhost');
+    const probeUrl = u.searchParams.get('url');
+    if (probeUrl && /^https:\/\//.test(probeUrl)) {
+      try {
+        const r = await fetch(probeUrl, { headers: { 'User-Agent': 'NovaxAI/2.0 (+https://novaxai-app.onrender.com)', 'Accept': '*/*' } });
+        const txt = await r.text();
+        sendJson(res, 200, { url: probeUrl, status: r.status, bytes: txt.length, sample: txt.slice(0, 300) });
+      } catch (e) {
+        sendJson(res, 200, { url: probeUrl, error: String((e && e.message) || e) });
+      }
+      return;
+    }
+    const q = u.searchParams.get('q') || 'ישראל';
     const out = {};
     const probe = async (name, url, opts) => {
       try {
