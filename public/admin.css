@@ -355,3 +355,4 @@
 @media (max-width: 900px){
   .management{width: 100%; max-width: none; margin: 0}
 }
+#board > article{width: 100%}
