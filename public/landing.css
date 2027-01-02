@@ -44,19 +44,6 @@ html[data-theme=light] .hero canvas{opacity:.16}
 .hero.in .rv.d3{transition-delay:.27s}
 @media(prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none!important}}
 
-/* ---------- custom cursor (desktop pointers only) ---------- */
-@media(hover:hover) and (pointer:fine){
- body.nx-cur{cursor:none}
- body.nx-cur a,body.nx-cur button{cursor:none}
- .cur-dot,.cur-ring{position:fixed;inset-block-start:0;inset-inline-start:0;z-index:99;pointer-events:none;border-radius:50%;
-  transform:translate3d(-50%,-50%,0);will-change:transform}
- .cur-dot{inline-size:6px;block-size:6px;background:var(--fg);transition:opacity var(--dur-micro) linear}
- .cur-ring{inline-size:34px;block-size:34px;border:1px solid var(--fg);opacity:.5;
-  transition:inline-size var(--dur-micro) var(--ease-out),block-size var(--dur-micro) var(--ease-out),opacity var(--dur-micro) linear,background-color var(--dur-micro) linear}
- body.cur-hot .cur-ring{inline-size:56px;block-size:56px;background:color-mix(in srgb,var(--accent) 26%,transparent);opacity:.9;border-color:var(--accent)}
- body.cur-hot .cur-dot{opacity:0}
-}
-
 /* ---------- full screen menu ---------- */
 dialog#navigation{border:0;padding:0;inline-size:100%;block-size:100%;max-inline-size:none;max-block-size:none;
  background:var(--bg);color:var(--fg);inset:0}
@@ -78,3 +65,53 @@ dialog#navigation .icon.close{margin-inline-start:auto}
  .hero .row{gap:18px}
  .hero .btn.big{min-block-size:50px;font-size:16px}
 }
+
+/* ---------- questions ---------- */
+.faq-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-block-end:28px}
+.faq-head>h2{margin:0}
+.faq-head>p{margin:0;color:var(--muted);font-size:16px;max-width:38ch}
+.faq-list{display:flex;flex-direction:column;gap:10px}
+.faq-item{border:1px solid var(--line);border-radius:18px;background:var(--card);overflow:hidden;
+ transition:border-color var(--dur-micro) var(--ease-out),background-color var(--dur-micro) var(--ease-out)}
+.faq-item:hover{border-color:var(--edge)}
+.faq-item.open{background:var(--input);border-color:var(--edge)}
+.faq-h{margin:0;font-size:inherit;font-weight:inherit}
+.faq-q{display:flex;align-items:center;justify-content:space-between;gap:18px;width:100%;padding:20px 24px;
+ background:none;border:0;color:var(--fg);font:inherit;font-size:clamp(16px,1.5vw,19px);font-weight:600;
+ letter-spacing:-.01em;text-align:start;cursor:pointer;border-radius:18px}
+.faq-q:focus-visible{outline:2px solid var(--fg);outline-offset:-4px}
+.faq-ic{position:relative;display:block;flex:0 0 auto;inline-size:24px;block-size:24px;border-radius:50%;border:1px solid var(--line);
+ transition:transform .42s var(--ease-out),background-color var(--dur-micro) var(--ease-out),border-color var(--dur-micro) var(--ease-out)}
+.faq-ic::before,.faq-ic::after{content:"";position:absolute;left:50%;top:50%;background:var(--fg);
+ border-radius:2px;transform:translate(-50%,-50%);transition:opacity .3s var(--ease-out),transform .42s var(--ease-out),background-color var(--dur-micro) var(--ease-out)}
+.faq-ic::before{inline-size:10px;block-size:1.5px}
+.faq-ic::after{inline-size:1.5px;block-size:10px}
+.faq-item.open .faq-ic{transform:rotate(180deg);background:var(--fg);border-color:var(--fg)}
+.faq-item.open .faq-ic::before,.faq-item.open .faq-ic::after{background:var(--bg)}
+.faq-item.open .faq-ic::after{opacity:0;transform:translate(-50%,-50%) rotate(90deg)}
+.faq-a{display:grid;grid-template-rows:1fr;transition:grid-template-rows .42s var(--ease-out)}
+.js .faq-a{grid-template-rows:0fr}
+.js .faq-item.open .faq-a{grid-template-rows:1fr}
+.faq-a-in{overflow:hidden}
+.faq-a p{margin:0;padding:0 24px 22px;color:var(--muted);font-size:16px;line-height:1.75;max-width:72ch;
+ opacity:0;transform:translateY(-6px);transition:opacity .34s var(--ease-out) .04s,transform .42s var(--ease-out) .04s}
+.faq-item.open .faq-a p{opacity:1;transform:none}
+
+/* ---------- motion polish ---------- */
+.rv.d2{transition-delay:.08s}
+.rv.d3{transition-delay:.16s}
+.faq-item.rv{transform:translateY(14px)}
+.faq-item.rv.in{transition:opacity .55s var(--ease-out),transform .55s var(--ease-out)}
+.grid article{transition:transform .3s var(--ease-out),border-color var(--dur-micro) var(--ease-out),background-color var(--dur-theme) var(--ease-out)}
+.grid article:hover{transform:translateY(-3px);border-color:var(--edge)}
+.btn.primary{transition:transform .22s var(--ease-out),background-color var(--dur-micro) var(--ease-out),color var(--dur-micro) var(--ease-out)}
+.btn.primary:hover{transform:translateY(-2px)}
+.btn.primary:active{transform:translateY(0) scale(.985)}
+@media(prefers-reduced-motion:reduce){
+ .faq-a{transition:none}
+ .faq-a p{transition:none;opacity:1;transform:none}
+ .grid article:hover,.btn.primary:hover{transform:none}
+}
+
+/* the steps section lost its heading: keep its top edge tidy */
+.steps-sec{padding-block-start:clamp(40px,4.6vw,68px)}
