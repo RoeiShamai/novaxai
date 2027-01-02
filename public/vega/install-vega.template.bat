@@ -1,16 +1,17 @@
 @echo off
 setlocal
-title NovaxAI Vega
+title NovaxAI Vega - setup
 echo.
-echo   NovaxAI - Vega home engine
-echo   --------------------------
+echo   NovaxAI - Vega home engine setup
+echo   --------------------------------
 echo.
-echo   Preparing the installer. This takes a few seconds.
+echo   One-time setup. When it finishes you start the engine yourself
+echo   by typing:  novax
 echo.
 set "NOVAX_PS=%TEMP%\novax-vega-install.ps1"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$c = Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8; $i = $c.IndexOf('#PSSTART'); if ($i -lt 0) { exit 9 }; Set-Content -LiteralPath '%NOVAX_PS%' -Value $c.Substring($i + 8) -Encoding UTF8"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$c = Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8; $i = $c.IndexOf('#' + 'PAYLOAD-START'); if ($i -lt 0) { exit 9 }; Set-Content -LiteralPath '%NOVAX_PS%' -Value $c.Substring($i + 13) -Encoding UTF8"
 if errorlevel 1 (
-  echo   Could not prepare the installer. Right-click this file, choose Properties,
+  echo   Could not prepare the setup. Right-click this file, choose Properties,
   echo   tick Unblock, then run it again.
   echo.
   pause
@@ -22,7 +23,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%NOVAX_PS%"
 echo.
 pause
 exit /b
-#PSSTART
+#PAYLOAD-START
 param(
   [string]$Server = "https://novaxai-c7ak.onrender.com",
   [string]$Token  = "__VEGA_TOKEN__",
@@ -38,8 +39,7 @@ function Ok($msg)  { Write-Host "  $msg" -ForegroundColor Green }
 function Warn($msg){ Write-Host "  $msg" -ForegroundColor Yellow }
 
 if (-not $Token) {
-  Warn "No setup token was supplied. Ask for a fresh installer link."
-  Read-Host "  Press Enter to close"
+  Warn "No setup token was supplied. Ask for a fresh setup link."
   exit 1
 }
 
@@ -52,7 +52,6 @@ if (-not $admin) {
     Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $me)
   } catch {
     Warn "Permission was not given, so the setup stopped. Run it again and approve the prompt."
-    Read-Host "  Press Enter to close"
   }
   exit 0
 }
@@ -60,20 +59,16 @@ if (-not $admin) {
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 New-Item -ItemType Directory -Force -Path "$Root\logs" | Out-Null
 
-# ------------------------------------------------------- 0. stay awake
-# A home engine is only useful while the machine is running, so while it is
-# plugged in we stop Windows from sleeping. The undo line is in the README.
-try {
-  powercfg /change standby-timeout-ac 0 | Out-Null
-  powercfg /change hibernate-timeout-ac 0 | Out-Null
-  powercfg /change disk-timeout-ac 0 | Out-Null
-  Ok "Sleep is off while the machine is plugged in."
-} catch { Warn "Could not change the power settings. The engine still works, but the PC may sleep." }
-
-# Two requests at once, and the model stays in memory between them.
-[Environment]::SetEnvironmentVariable("OLLAMA_NUM_PARALLEL", "2", "User")
-[Environment]::SetEnvironmentVariable("OLLAMA_MAX_QUEUE", "16", "User")
-[Environment]::SetEnvironmentVariable("OLLAMA_KEEP_ALIVE", "30m", "User")
+# ------------------------------------------------------- 0. remove the old setup
+# An earlier version started itself at sign-in. It must not stay behind.
+schtasks /end /tn "NovaxAI Vega" 2>$null | Out-Null
+schtasks /delete /tn "NovaxAI Vega" /f 2>$null | Out-Null
+Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -and $_.CommandLine -like "*$Root\vega-agent.ps1*" } |
+  ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }
+Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like "cloudflared*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+powercfg /change standby-timeout-ac 30 2>$null | Out-Null
+Ok "Old automatic start removed. Nothing will run by itself."
 
 # ---------------------------------------------------------------- 1. runtime
 $ollama = (Get-Command ollama -ErrorAction SilentlyContinue)
@@ -85,7 +80,7 @@ if (-not $ollama) {
   Start-Process -FilePath $setup -ArgumentList "/SILENT" -Wait
   $env:Path = "$env:Path;$env:LOCALAPPDATA\Programs\Ollama"
   $ollama = (Get-Command ollama -ErrorAction SilentlyContinue)
-  if (-not $ollama) { Warn "The runtime did not install. Reboot and run this again."; Read-Host "  Press Enter to close"; exit 1 }
+  if (-not $ollama) { Warn "The runtime did not install. Reboot and run this again."; exit 1 }
 }
 Ok "Model runtime ready."
 
@@ -93,20 +88,20 @@ Ok "Model runtime ready."
 $running = $false
 try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 -UseBasicParsing; $running = $true } catch {}
 if (-not $running) {
-  Say "Starting the runtime in the background."
+  Say "Starting the runtime for the first check."
   Start-Process -FilePath "ollama" -ArgumentList "serve" -WindowStyle Hidden
   for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Seconds 2
     try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 -UseBasicParsing; $running = $true; break } catch {}
   }
 }
-if (-not $running) { Warn "The runtime is not answering on port 11434."; Read-Host "  Press Enter to close"; exit 1 }
+if (-not $running) { Warn "The runtime is not answering on port 11434."; exit 1 }
 Ok "Runtime is answering."
 
 # ---------------------------------------------------------------- 3. model
-# The model must actually load, not only download. A model that the runtime
-# cannot load would leave the site with a dead engine, so after the download
-# this checks it with a real answer and falls back if it does not work.
+# The model must actually load, not only download. A model the runtime cannot
+# load would leave the site with a dead engine, so this checks it with a real
+# answer and falls back to a compatible one if it does not work.
 function Test-Model([string]$name) {
   $payload = @{ model = $name; stream = $false; messages = @(@{ role = "user"; content = "Say OK" }); options = @{ num_predict = 8 } } | ConvertTo-Json -Depth 6 -Compress
   try {
@@ -131,25 +126,22 @@ if ($LASTEXITCODE -eq 0 -and (Test-Model $primary)) {
 } else {
   Warn "The preferred model did not load on this machine. Trying a compatible one."
 }
-
 if (-not $model) {
   foreach ($cand in $fallbacks) {
-    Say "Downloading a compatible model ($cand)..."
+    Say "Downloading a compatible model..."
     & ollama pull $cand
     if ($LASTEXITCODE -eq 0 -and (Test-Model $cand)) { $model = $cand; Ok "Engine model ready."; break }
   }
 }
 if (-not $model) {
   Warn "No model could be loaded. Details are in $Root\logs\install.log"
-  Read-Host "  Press Enter to close"
   exit 1
 }
-Set-Content -Path "$Root\model.txt" -Value $model -Encoding UTF8
 
 # ---------------------------------------------------------------- 4. proxy
 # The tunnel must never expose the runtime itself: anyone with the address
-# could then pull or delete models. This small gate answers only the chat
-# endpoint, and only for callers that present the setup key.
+# could then pull or delete models. This gate answers only the chat endpoint,
+# and only for callers that present the setup key.
 $proxy = @'
 param([string]$Key, [int]$Port = 11500, [string]$Upstream = "http://127.0.0.1:11434", [string]$LogPath = "$env:LOCALAPPDATA\NovaxAI\logs\proxy.log")
 $ErrorActionPreference = "Continue"
@@ -214,7 +206,7 @@ $handler = {
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 try { $listener.Start() } catch { Log ("cannot listen: " + $_.Exception.Message); exit 1 }
-Log ("proxy listening on " + $Port)
+Log ("gate listening on " + $Port)
 $pool = [runspacefactory]::CreateRunspacePool(1, 6)
 $pool.Open()
 while ($listener.IsListening) {
@@ -226,9 +218,15 @@ while ($listener.IsListening) {
 }
 '@
 Set-Content -Path "$Root\vega-proxy.ps1" -Value $proxy -Encoding UTF8
+
+# The gate listens on a local port without asking for permission every run.
+$acl = netsh http show urlacl url=http://localhost:11500/ 2>$null | Out-String
+if ($acl -notmatch "11500") {
+  netsh http add urlacl url=http://localhost:11500/ user="$env:USERNAME" 2>$null | Out-Null
+}
 Ok "Private gate ready."
 
-# ---------------------------------------------------------------- 5. tunnel + agent
+# ---------------------------------------------------------------- 5. tunnel helper
 $cf = "$Root\cloudflared.exe"
 if (-not (Test-Path $cf)) {
   Say "Downloading the tunnel helper..."
@@ -236,38 +234,68 @@ if (-not (Test-Path $cf)) {
 }
 Ok "Tunnel helper ready."
 
-$agent = @'
-param([string]$Server, [string]$Token, [string]$Root)
+# ---------------------------------------------------------------- 6. the novax command
+$runner = @'
+param([string]$Action = "start")
 $ErrorActionPreference = "Continue"
+$Root = "$env:LOCALAPPDATA\NovaxAI"
+$cfgPath = "$Root\config.json"
+if (-not (Test-Path $cfgPath)) { Write-Host "  Not set up yet. Run the setup file again." -ForegroundColor Yellow; exit 1 }
+$cfg = Get-Content -Raw -Path $cfgPath | ConvertFrom-Json
+$Server = $cfg.server
+$Token  = $cfg.token
+$Model  = $cfg.model
 $cf = "$Root\cloudflared.exe"
 $proxyScript = "$Root\vega-proxy.ps1"
-$modelFile = "$Root\model.txt"
-$log = "$Root\logs\agent.log"
+$log = "$Root\logs\novax.log"
+$me = $PID
 function Log($m) { try { Add-Content -Path $log -Value ("{0}  {1}" -f (Get-Date -Format "s"), $m) } catch {} }
+function Say($m) { Write-Host "  $m" -ForegroundColor Gray }
+function Ok($m) { Write-Host "  $m" -ForegroundColor Green }
+function Warn($m) { Write-Host "  $m" -ForegroundColor Yellow }
 
-function Get-Model { if (Test-Path $modelFile) { return (Get-Content -Raw $modelFile).Trim() } return "" }
+function Get-Ours {
+  Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe' OR Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ProcessId -ne $me -and $_.CommandLine -and (
+      $_.CommandLine -like "*$Root\vega-proxy.ps1*" -or
+      $_.CommandLine -like "*$Root\cloudflared.exe*" -or
+      $_.CommandLine -like "*$Root\novax.ps1*") }
+}
+
+function ProxyUp {
+  try { $r = Invoke-WebRequest -Uri "http://localhost:11500/v1/models" -Headers @{ Authorization = ("Bearer " + $Token) } -TimeoutSec 3 -UseBasicParsing; return ($r.StatusCode -eq 200) } catch { return $false }
+}
+
+function Stop-Everything {
+  Get-Ours | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }
+  Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like "ollama*" -or $_.ProcessName -like "cloudflared*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 1
+}
 
 function Register([string]$url) {
   if (-not $url) { return }
-  $body = @{ url = $url; token = $Token; model = (Get-Model); key = $Token } | ConvertTo-Json -Compress
+  $body = @{ url = $url; token = $Token; model = $Model; key = $Token } | ConvertTo-Json -Compress
   for ($i = 0; $i -lt 5; $i++) {
     try {
       $r = Invoke-WebRequest -Uri "$Server/api/vega/register" -Method Post -Body $body -ContentType "application/json" -TimeoutSec 15 -UseBasicParsing
-      if ($r.StatusCode -eq 200) { Log "registered $url"; return }
+      if ($r.StatusCode -eq 200) { Log "registered $url"; return $true }
     } catch { Log ("register failed: " + $_.Exception.Message) }
     Start-Sleep -Seconds 5
   }
+  return $false
 }
 
 function EnsureRuntime {
   try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 3 -UseBasicParsing; return } catch {}
   Log "starting runtime"
-  Start-Process -FilePath "ollama" -ArgumentList "serve" -WindowStyle Hidden
+  $exe = "ollama"
+  $found = Get-Command ollama -ErrorAction SilentlyContinue
+  if (-not $found) {
+    $cand = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
+    if (Test-Path $cand) { $exe = $cand }
+  }
+  Start-Process -FilePath $exe -ArgumentList "serve" -WindowStyle Hidden
   Start-Sleep -Seconds 8
-}
-
-function ProxyUp {
-  try { $r = Invoke-WebRequest -Uri "http://localhost:11500/v1/models" -Headers @{ Authorization = ("Bearer " + $Token) } -TimeoutSec 3 -UseBasicParsing; return ($r.StatusCode -eq 200) } catch { return $false }
 }
 
 function EnsureProxy {
@@ -277,45 +305,104 @@ function EnsureProxy {
   Start-Sleep -Seconds 3
 }
 
-while ($true) {
-  EnsureRuntime
-  EnsureProxy
-  Log "starting tunnel"
-  $psi = New-Object System.Diagnostics.ProcessStartInfo
-  $psi.FileName = $cf
-  $psi.Arguments = "tunnel --url http://localhost:11500 --no-autoupdate"
-  $psi.RedirectStandardError = $true
-  $psi.RedirectStandardOutput = $true
-  $psi.UseShellExecute = $false
-  $psi.CreateNoWindow = $true
-  $p = [System.Diagnostics.Process]::Start($psi)
+if ($Action -match "^(stop|off)$") {
+  Stop-Everything
+  Ok "Vega stopped. The site falls back to its other engine until you run novax again."
+  exit 0
+}
 
-  $lastUrl = ""
-  $lastBeat = Get-Date
-  while (-not $p.HasExited) {
-    $task = $p.StandardError.ReadLineAsync()
-    if ($task.Wait(2000)) {
-      $line = $task.Result
-      if ($null -ne $line -and $line -match "https://[a-z0-9-]+\.trycloudflare\.com") {
-        $lastUrl = $Matches[0]
-        Log "tunnel $lastUrl"
+if ($Action -match "^(status|state)$") {
+  if (ProxyUp) { Ok "Vega is running." } else { Say "Vega is not running. Type: novax" }
+  exit 0
+}
+
+if (ProxyUp) {
+  Ok "Vega is already running in another window."
+  exit 0
+}
+
+Add-Type -Namespace Novax -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);' | Out-Null
+$ES_CONTINUOUS = [uint32]2147483648
+$ES_SYSTEM_REQUIRED = [uint32]1
+[void][Novax.Power]::SetThreadExecutionState($ES_CONTINUOUS -bor $ES_SYSTEM_REQUIRED)
+
+Write-Host ""
+Say "Starting Vega. The first answer can take a few seconds while the model loads."
+EnsureRuntime
+EnsureProxy
+
+try {
+  while ($true) {
+    EnsureRuntime
+    EnsureProxy
+    Log "starting tunnel"
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $cf
+    $psi.Arguments = "tunnel --url http://localhost:11500 --no-autoupdate"
+    $psi.RedirectStandardError = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $lastUrl = ""
+    $lastBeat = Get-Date
+    $announced = $false
+    while (-not $p.HasExited) {
+      $task = $p.StandardError.ReadLineAsync()
+      if ($task.Wait(2000)) {
+        $line = $task.Result
+        if ($null -ne $line -and $line -match "https://[a-z0-9-]+\.trycloudflare\.com") {
+          $lastUrl = $Matches[0]
+          Log "tunnel $lastUrl"
+          if (Register $lastUrl) {
+            if (-not $announced) {
+              Write-Host ""
+              Ok "Connected. The site is now using this machine."
+              Say "Leave this window open while you use it."
+              Say "To stop it: type  novax stop"
+              Write-Host ""
+              $announced = $true
+            }
+          }
+          $lastBeat = Get-Date
+        }
+      }
+      if ($lastUrl -and ((Get-Date) - $lastBeat).TotalMinutes -ge 10) {
         Register $lastUrl
         $lastBeat = Get-Date
       }
+      if (-not (ProxyUp)) { EnsureProxy }
+      [void][Novax.Power]::SetThreadExecutionState($ES_CONTINUOUS -bor $ES_SYSTEM_REQUIRED)
     }
-    # Re-register every ten minutes so the site recovers on its own after a
-    # network drop, a router reboot or a long sleep.
-    if ($lastUrl -and ((Get-Date) - $lastBeat).TotalMinutes -ge 10) {
-      Register $lastUrl
-      $lastBeat = Get-Date
-    }
-    if (-not (ProxyUp)) { EnsureProxy }
+    Log "tunnel exited"
+    Start-Sleep -Seconds 5
   }
-  Log "tunnel exited"
-  Start-Sleep -Seconds 10
+} finally {
+  [void][Novax.Power]::SetThreadExecutionState($ES_CONTINUOUS)
+  Log "runner stopped"
 }
 '@
-Set-Content -Path "$Root\vega-agent.ps1" -Value $agent -Encoding UTF8
+Set-Content -Path "$Root\novax.ps1" -Value $runner -Encoding UTF8
+
+$cfg = @{ server = $Server; token = $Token; model = $model } | ConvertTo-Json
+Set-Content -Path "$Root\config.json" -Value $cfg -Encoding UTF8
+
+$cmd = "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%LOCALAPPDATA%\NovaxAI\novax.ps1`" %*`r`n"
+$placed = $false
+$winApps = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps"
+if ((Test-Path $winApps) -and (($env:Path -split ';') -contains $winApps)) {
+  try { Set-Content -Path (Join-Path $winApps "novax.cmd") -Value $cmd -Encoding ASCII; $placed = $true } catch { $placed = $false }
+}
+if (-not $placed) {
+  $bin = "$Root\bin"
+  New-Item -ItemType Directory -Force -Path $bin | Out-Null
+  Set-Content -Path (Join-Path $bin "novax.cmd") -Value $cmd -Encoding ASCII
+  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  if ($userPath -notlike "*$bin*") {
+    [Environment]::SetEnvironmentVariable("Path", ($userPath.TrimEnd(';') + ";" + $bin), "User")
+  }
+}
+$cmdPath = if ($placed) { Join-Path $winApps "novax.cmd" } else { Join-Path "$Root\bin" "novax.cmd" }
 
 $uninstall = @'
 @echo off
@@ -326,6 +413,7 @@ echo.
 schtasks /end /tn "NovaxAI Vega" >nul 2>&1
 schtasks /delete /tn "NovaxAI Vega" /f >nul 2>&1
 taskkill /f /im cloudflared.exe >nul 2>&1
+del /q "%LOCALAPPDATA%\Microsoft\WindowsApps\novax.cmd" >nul 2>&1
 powercfg /change standby-timeout-ac 30 >nul 2>&1
 rmdir /s /q "%LOCALAPPDATA%\NovaxAI" >nul 2>&1
 echo   Done. The model runtime stays installed; remove it from Apps if you want.
@@ -336,33 +424,16 @@ $desk = [Environment]::GetFolderPath("Desktop")
 $unPath = "$Root\Uninstall-Vega.bat"
 if ($desk -and (Test-Path $desk)) { $unPath = Join-Path $desk "Uninstall-Vega.bat" }
 Set-Content -Path $unPath -Value $uninstall -Encoding ASCII
-Set-Content -Path "$Root\Uninstall-Vega.bat" -Value $uninstall -Encoding ASCII
 
-# ---------------------------------------------------------------- 6. autostart
-$action  = New-ScheduledTaskAction -Execute "powershell.exe" `
-  -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Root\vega-agent.ps1`" -Server `"$Server`" -Token `"$Token`" -Root `"$Root`""
-$trigger = New-ScheduledTaskTrigger -AtLogOn
-$set     = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable
-Register-ScheduledTask -TaskName "NovaxAI Vega" -Action $action -Trigger $trigger -Settings $set -Force | Out-Null
-Ok "It will start by itself every time you sign in to Windows."
-
-Start-ScheduledTask -TaskName "NovaxAI Vega"
-Say "Waiting for the server to see the machine..."
-$online = $false
-for ($i = 0; $i -lt 12; $i++) {
-  Start-Sleep -Seconds 10
-  try {
-    $s = Invoke-WebRequest -Uri "$Server/api/vega/status" -TimeoutSec 10 -UseBasicParsing | Select-Object -ExpandProperty Content
-    if ($s -match '"online":true') { $online = $true; break }
-  } catch {}
-}
 Write-Host ""
-if ($online) {
-  Ok "Done. The site is now using this machine."
-} else {
-  Warn "Installed, but the server does not see the machine online yet."
-  Say "Give it a minute, then open the site. Log file: $Root\logs\agent.log"
-}
+Ok "Setup finished."
+Say "Stopping the runtime for now. It starts again when you type novax."
+Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like "ollama*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+Say "Nothing runs by itself. To start the engine, open a new Command Prompt"
+Say "(press the Windows key, type cmd, press Enter) and type:"
 Write-Host ""
+Write-Host "     novax" -ForegroundColor White
+Write-Host ""
+Say "To stop it:  novax stop"
 Say "To remove it later: $unPath"
 Write-Host ""
